@@ -42,10 +42,19 @@ Five attacks the demo shows being rejected: forged credential, edited claim, una
 - Live Sethu calls are run by P1 only. Quotas are lifetime and revoke is permanent.
 - Edit only the folders you own.
 
-## Running
+## Running (dev)
 
-Python 3.11+, FastAPI, SQLite. Full instructions come in Phase 2 (scaffold) and Phase 11 (one-command demo).
+Python 3.11+ (we use 3.12), FastAPI, SQLite. On macOS/Linux use `.venv/bin/` instead of `.venv/Scripts/`.
 
 ```bash
-cp .env.example .env   # SETHU_MODE=mock needs no key and makes no network calls
+python -m venv .venv                                   # or: uv venv --python 3.12 .venv
+.venv/Scripts/pip install -r requirements.txt
+cp .env.example .env                                   # SETHU_MODE=mock: no key, no network
+.venv/Scripts/python -m uvicorn app.main:create_app --factory --reload --port 8000
+# http://127.0.0.1:8000/health    http://127.0.0.1:8000/docs
+.venv/Scripts/python -m pytest
 ```
+
+- Tests never read `.env`, and `tests/conftest.py` blocks every non-loopback connection and DNS lookup, so a test can never reach Sethu.
+- Start Claude Code **from this folder** so the hooks in `.claude/` (PII lint, secret scan, auto-pytest) load.
+- One-command demo script: Phase 11.

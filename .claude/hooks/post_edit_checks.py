@@ -62,11 +62,20 @@ def run(cmd: list[str], cwd: Path) -> tuple[int, str]:
         return 1, str(e)
 
 
+def project_python(root: Path) -> str:
+    """Prefer the project's .venv so tests see its dependencies, not the system Python's."""
+    for rel in (".venv/Scripts/python.exe", ".venv/bin/python"):
+        candidate = root / rel
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable
+
+
 def run_tests(root: Path) -> list[str]:
     out = []
     has_py_tests = any(root.glob("tests/**/test_*.py")) or any(root.glob("tests/**/*_test.py"))
     if has_py_tests:
-        code, log = run([sys.executable, "-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"], root)
+        code, log = run([project_python(root), "-m", "pytest", "-q", "-x", "--no-header", "-p", "no:cacheprovider"], root)
         if "No module named pytest" in log:
             out.append("pytest not installed: run `pip install pytest`")
         elif code not in (0, 5):  # 5 = no tests collected

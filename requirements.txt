@@ -1,0 +1,6 @@
+# Python 3.11+ (dev venv uses 3.12). Install: python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
+fastapi==0.165.1
+uvicorn==0.55.0
+httpx==0.29.0
+python-dotenv==1.2.4
+pytest==9.2.0

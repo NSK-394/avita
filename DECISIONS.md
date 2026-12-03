@@ -37,3 +37,10 @@
 ## 2026-12-03 20:00
 - Schema v1 = `cleared_child_facing` (always shown) + disclosable `role_scope`, `age_18_plus`, `photo_sha256`; v2 = v1 + always-shown `national_registry_checked`. No name, DOB or address in either.
 - Public Sethu IDs (DIDs, schema IDs, approval status) are tracked in `docs/sethu-ids.md`.
+
+## 2026-12-03 20:44
+- The mock Sethu uses standard SD-JWT token shapes with stand-in signatures; the live behaviour of each check gets confirmed in Phase 6.
+- A police suspend, reinstate or revoke applies to every live credential the worker holds, not only the current one.
+- No new clearance for a worker who holds a revoked credential (409 CONVICTED), and `/reset` cannot lift it; to rehearse in mock mode, restart the server.
+- A POST whose Origin header is not in AVITA_CORS_ORIGINS gets 403 ORIGIN_NOT_ALLOWED; this is the only caller check until the operator-token decision.
+- One SQLite file per SETHU_MODE (`avita-mock.db`, `avita-live.db`); a database refuses to run in the other mode.

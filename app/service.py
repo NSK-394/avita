@@ -123,8 +123,13 @@ class Avita:
                 "SELECT 1 FROM credentials WHERE worker_ref = ? AND revoked = 1"
                 " UNION SELECT 1 FROM cases WHERE worker_ref = ? AND effect = 'revoke' AND state = 'applied'",
                 (worker_ref, worker_ref)).fetchone()
+            # A re-issue (e.g. v1 -> v2) must not hand a suspended worker a fresh, unsuspended credential.
+            suspended = conn.execute("SELECT 1 FROM credentials WHERE worker_ref = ? AND suspended = 1 AND revoked = 0",
+                                     (worker_ref,)).fetchone()
         if convicted:
             raise AppError(409, "CONVICTED", f"{worker_ref} has a revoked clearance; no new clearance can be issued")
+        if suspended:
+            raise AppError(409, "SUSPENDED", f"{worker_ref} is suspended; reinstate before issuing a new clearance")
         valid_until = (self._clock() + VALIDITY).strftime(_TIME_FMT)
         cred = self.sethu.issue_credential(issuer_did=POLICE_DID, schema_id=schema_id, holder_did=worker["did"],
                                            claims=self._claims(worker, schema_id), valid_until=valid_until)

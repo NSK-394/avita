@@ -323,6 +323,16 @@ def test_reset_never_reopens_clearance_for_a_convicted_worker(client):
     error(client.post("/credentials/issue", json={"worker_ref": "W-03"}), 409, "CONVICTED")
 
 
+def test_a_suspended_worker_gets_no_fresh_unsuspended_credential(client):
+    # Security review: a v1 -> v2 re-issue while suspended would otherwise clear the worker again.
+    issue(client, "W-01", "v1")
+    client.post("/cases/C-102/approve")  # chargesheet -> suspend
+    client.post("/reset")  # cases back to pending; the suspension on Sethu stays
+    error(client.post("/credentials/issue", json={"worker_ref": "W-01", "schema_version": "v2"}), 409, "SUSPENDED")
+    client.post("/status/W-01/reinstate")
+    assert client.post("/credentials/issue", json={"worker_ref": "W-01", "schema_version": "v2"}).status_code == 201
+
+
 def test_a_direct_police_revoke_also_blocks_reissue(client):
     issue(client, "W-01")
     client.post("/status/W-01/revoke")

@@ -41,7 +41,7 @@ cd setu-hackathon
 |---|---|
 | 403 | `ORIGIN_NOT_ALLOWED`: a POST from a page whose origin is not in the CORS list (see Run it) |
 | 404 | `WORKER_NOT_FOUND`, `CASE_NOT_FOUND`, `UNKNOWN_ATTACK` |
-| 409 | `NO_CREDENTIAL` (issue one first), `CONVICTED` (no new clearance after a revoke, even after `/reset`), `FLAG_ONLY` (FIR), `ALREADY_APPLIED`, or Sethu's `CONFLICT` |
+| 409 | `NO_CREDENTIAL` (issue one first), `CONVICTED` (no new clearance after a revoke, even after `/reset`), `SUSPENDED` (reinstate before issuing again), `FLAG_ONLY` (FIR), `ALREADY_APPLIED`, or Sethu's `CONFLICT` |
 | 422 | `VALIDATION_FAILED` with an `errors` list, e.g. `"body.schema_version: Input should be 'v1' or 'v2'"` |
 | 4xx/503 with `"source": "sethu"` | Sethu refused, e.g. `409 CONFLICT` "a revoked credential cannot be reinstated", `503 LIVE_CLIENT_NOT_BUILT` (live mode before Phase 7) |
 
@@ -110,7 +110,7 @@ Request: `{"worker_ref": "W-01", "schema_version": "v2"}` (`schema_version` defa
 }
 ```
 
-Issuing again replaces the worker's current credential (e.g. v1 → v2). Errors: `404 WORKER_NOT_FOUND`, `409 CONVICTED` (the worker holds a revoked clearance; `/reset` does not lift this. To rehearse a conviction in mock mode, restart the server, which gives a fresh mock Sethu), `422 VALIDATION_FAILED`.
+Issuing again replaces the worker's current credential (e.g. v1 → v2). Errors: `404 WORKER_NOT_FOUND`, `409 CONVICTED` (the worker holds a revoked clearance; `/reset` does not lift this. To rehearse a conviction in mock mode, restart the server, which gives a fresh mock Sethu), `409 SUSPENDED` (the worker holds a suspended credential; reinstate first, so a re-issue never lifts a suspension), `422 VALIDATION_FAILED`.
 
 ### `POST /status/{worker_ref}/{action}`, action = `suspend` | `reinstate` | `revoke`
 

@@ -17,3 +17,15 @@
 - The app runs as uvicorn app.main:create_app --factory; there is no module-level app, so importing app code never reads .env or touches the DB.
 - tests/conftest.py blocks every non-loopback connection, DNS lookup and asyncio connect, so pytest (and the auto-pytest hook) can never reach Sethu.
 - Default dev port is 8000.
+
+## 2026-12-03 19:37
+- Quotas are read by a hand-run script (`scripts/sethu_quotas.py`), not curl, so the password is never typed on a command line and the session token is never shown.
+- Hand-run Sethu operator scripts live in `scripts/`, not `app/chain/`. They mention `SETHU_BASE_URL`, so the PII lint still checks them.
+
+## 2026-12-03 19:41
+- `scripts/sethu_quotas.py` always verifies TLS with certifi's CA bundle and ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`; `certifi==2026.11.20` is pinned in `requirements.txt`.
+
+## 2026-12-03 (Phase 3)
+- Quotas are read by P1 from the Sethu console Usage panel; the quota script is removed because POST /v1/session answers 404 on the API host. Supersedes the 19:37 entries about scripts/sethu_quotas.py.
+- The certifi pin stays: the Phase 4 Sethu client must build its TLS context from certifi so a broken SSL_CERT_FILE (conda) cannot crash live mode.
+- DID budget (proposed): avita-police, avita-rogue-issuer, avita-worker-01..03; school verifier has no DID; warm-up DIDs are left untouched; credentials capped at 60.

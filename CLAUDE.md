@@ -46,7 +46,8 @@ Sources: the facilitator transcript (`~/Downloads/setu_transcript_accurate.txt`,
 | Who may write status | **Corrected:** issuing team only (revoke/suspend/reinstate) | openapi.yaml |
 | Keys / tenancy | Platform holds every private key; a presentation must come from the team holding the subject DID; issuing to another team's DID stores it for that team too; `POST /v1/credentials/import` exists | openapi.yaml |
 | Schema / issuer approval | Operator approval needed for both; lifetime quotas on dids, issuer_dids, schemas, credentials (values via `GET /v1/account`) | openapi.yaml |
-| `GET /v1/account` (quotas) | **Session token only** (`ss_sethu_`, from `POST /v1/session`); an API key answers 403 `SESSION_REQUIRED` | openapi.yaml L423, L2762 |
+| `GET /v1/account` (quotas) | **Session token only** (`ss_sethu_`, from `POST /v1/session`); an API key answers 403 `SESSION_REQUIRED`. **Live 3 Dec: `POST /v1/session` answers 404 on the API host.** Read quotas from the console Usage panel (`docs/quotas.md`) | openapi.yaml L423, L2762; docs/sethu-tests.md |
+| DID create idempotency | DID `label` is unique per team: a repeat create answers 409 `CONFLICT` naming the existing DID, so a retry spends no slot. `issuer_dids` counts role `issuer` **or** any DID that called `POST /v1/issuers` | openapi.yaml L630-636, L944 |
 | Unapproved issuer | Refused **at issuance**: 403 `ISSUER_NOT_APPROVED` | openapi.yaml L1001 |
 | `issuer_approved` check | Chain approval per (DID, schema); any team may request any active schema. Not proof of "police": the app allow-list is the real check | openapi.yaml L944 |
 | Reinstate after revoke | 409 `CONFLICT` (chain never clears a revocation bit) | openapi.yaml L1207 |

@@ -117,10 +117,14 @@ class Avita:
         schema_id = SCHEMA_IDS[schema_version]
         with transaction(self._db) as conn:
             worker = self._worker(conn, worker_ref)
-            convicted = conn.execute("SELECT 1 FROM cases WHERE worker_ref = ? AND effect = 'revoke' AND state = 'applied'",
-                                     (worker_ref,)).fetchone()
+            # Keyed on the revoked credential (mirrors Sethu, survives /reset), not only on case rows
+            # that /reset puts back to pending: a reset must never re-open clearance for a convicted worker.
+            convicted = conn.execute(
+                "SELECT 1 FROM credentials WHERE worker_ref = ? AND revoked = 1"
+                " UNION SELECT 1 FROM cases WHERE worker_ref = ? AND effect = 'revoke' AND state = 'applied'",
+                (worker_ref, worker_ref)).fetchone()
         if convicted:
-            raise AppError(409, "CONVICTED", f"{worker_ref} has an applied conviction; no new clearance can be issued")
+            raise AppError(409, "CONVICTED", f"{worker_ref} has a revoked clearance; no new clearance can be issued")
         valid_until = (self._clock() + VALIDITY).strftime(_TIME_FMT)
         cred = self.sethu.issue_credential(issuer_did=POLICE_DID, schema_id=schema_id, holder_did=worker["did"],
                                            claims=self._claims(worker, schema_id), valid_until=valid_until)

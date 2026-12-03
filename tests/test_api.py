@@ -309,12 +309,24 @@ def test_status_change_reaches_a_school_record_of_an_older_credential(client):
     assert client.post("/nightly-check").json()["results"][0]["result"] == "not_cleared"
 
 
-def test_no_new_clearance_after_an_applied_conviction_until_reset(client):
+def test_no_new_clearance_after_an_applied_conviction(client):
     issue(client, "W-03")
     client.post("/cases/C-104/approve")
     error(client.post("/credentials/issue", json={"worker_ref": "W-03"}), 409, "CONVICTED")
-    client.post("/reset")  # rehearsal: cases back to pending
-    assert client.post("/credentials/issue", json={"worker_ref": "W-03"}).status_code == 201
+
+
+def test_reset_never_reopens_clearance_for_a_convicted_worker(client):
+    # Security review: /reset puts C-104 back to pending, but W-03's credential stays revoked on Sethu.
+    issue(client, "W-03")
+    client.post("/cases/C-104/approve")
+    client.post("/reset")
+    error(client.post("/credentials/issue", json={"worker_ref": "W-03"}), 409, "CONVICTED")
+
+
+def test_a_direct_police_revoke_also_blocks_reissue(client):
+    issue(client, "W-01")
+    client.post("/status/W-01/revoke")
+    error(client.post("/credentials/issue", json={"worker_ref": "W-01"}), 409, "CONVICTED")
 
 
 def test_post_from_a_foreign_page_is_refused_before_anything_runs(client):

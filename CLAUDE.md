@@ -69,6 +69,7 @@ Spec: https://api.13-126-76-180.sslip.io/openapi.yaml (v0.1.0). Claude reads the
 - Say what's verified vs. assumed. No fact about SETU, law or standards without a source or "unverified".
 - Blunt, short, tables.
 - When a decision is made, write a line starting `DECISION:` in the reply. The Stop hook copies these into `DECISIONS.md`.
+- Commits and PRs go out under P1's name only: **no `Co-Authored-By` trailer and no AI attribution** in commit messages or PR descriptions.
 
 ## Files
 | File | Purpose |

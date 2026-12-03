@@ -26,12 +26,14 @@ The used slots match the warm-up assignment step for step: Tech Club issuer DID,
 | `schemas` | Every `POST /v1/schemas` |
 | `credentials` | Every issued credential |
 
-## Avita DID budget (proposed, awaiting P1 OK)
+## Avita DIDs (all 5 created 3 Dec; IDs in `sethu-ids.md`)
+
+Expected use now, from our own records (**ASSUMED** until P1 re-reads the Usage panel): `dids` 7/50, `active_dids` 7/20, `issuer_dids` 2/5 (warm-up issuer + `avita-police`). The rogue DID takes the 3rd issuer slot when it calls `POST /v1/issuers`.
 
 | DID label | Role | Issuer slot | Demo purpose |
 |---|---|---|---|
 | `avita-police` | issuer | yes | Simulated police unit. Requests issuer approval for schema v1, then v2 (same DID, no new slot) |
-| `avita-rogue-issuer` | issuer | yes | "Unapproved issuer" attack. If the operator approves it on chain, Sethu issues and verifies its credential, and **our app** rejects it because it is not on the police allow-list (judging cue 5: the app validates issuers, the chain is a ledger). If not approved, Sethu refuses at issuance (403 `ISSUER_NOT_APPROVED`): still a rejection, but Sethu's, not ours |
+| `avita-rogue-issuer` | none | yes, once it calls `POST /v1/issuers` | "Unapproved issuer" attack. If the operator approves it on chain, Sethu issues and verifies its credential, and **our app** rejects it because it is not on the police allow-list (judging cue 5: the app validates issuers, the chain is a ledger). If not approved, Sethu refuses at issuance (403 `ISSUER_NOT_APPROVED`): still a rejection, but Sethu's, not ours |
 | `avita-worker-01` | holder | no | Van driver: chargesheet + approval → suspend → acquittal → reinstate |
 | `avita-worker-02` | holder | no | Teacher: clean record; selective disclosure and derived answers |
 | `avita-worker-03` | holder | no | Conviction → revoke (permanent) |
@@ -49,12 +51,12 @@ Replay-at-a-second-school and impostor attacks need no extra DIDs: replay uses a
 | `schemas` | 1 | 2 (v1, v2) | 3 | 10 | 7 |
 | `credentials` | 1 | 60 at most | 61 | 500 | 439 |
 
-Credentials: one full demo run issues about 8 (3 clearances, 1 rogue, 1 v2 re-issue, 1 name-change re-issue, 1 fresh credential for worker-03 after its revoke, 1 spare). 60 covers the live demo plus 6 rehearsals.
+Credentials: one full demo run issues about 7 (3 clearances, 1 rogue, 1 v2 re-issue, 1 name-change re-issue, 1 spare). 60 covers the live demo plus 7 rehearsals.
 
 ## Rules for live writes
 
 1. Create each DID **once**, with the label above. Labels are unique per team: a repeat `POST /v1/dids` with the same label answers 409 `CONFLICT` naming the existing DID, so a retry cannot spend a second slot (spec, `createDid`).
 2. Rehearsals reuse these DIDs. Never create DIDs per run.
-3. A revoke is permanent for that credential. Each rehearsal gives worker-03 a fresh credential. ASSUMED: the spec does not forbid issuing to a DID whose earlier credential was revoked; check on the first live run.
+3. A revoke is permanent for that credential, and the app then refuses any new clearance for that worker (409 `CONVICTED`, survives `/reset`). So each live rehearsal starts from a **fresh database file** (`AVITA_DB_PATH=avita-live-r2.db`, `-r3`, ...), which gives worker-03 a fresh credential on the same DID. ASSUMED: Sethu allows issuing to a DID whose earlier credential was revoked; check on the first live rehearsal.
 4. Ask the organisers early: schema v1 and v2 approval, then issuer approval for `avita-police` (and `avita-rogue-issuer`, saying it is for an attack demo). Both need an operator.
 5. Before each live session, re-read the Usage panel; stop if any "Left" is below what the session plans to use.

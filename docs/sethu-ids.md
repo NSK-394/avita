@@ -10,7 +10,7 @@ Public identifiers on Sethu, created by P1 by hand. Not secrets: DIDs and schema
 | `avita-rogue-issuer` | `did:sethu:749ddd25e7a3fdc8b7ec3c6bc5deb766` | Organization | none (no issuer slot until it calls `POST /v1/issuers`) | 2026-12-03 |
 | `avita-worker-01` | `did:sethu:d58bc470fb2e0e67f779177e24ebf702` | Human | holder | 2026-12-03 |
 | `avita-worker-02` | `did:sethu:3bf85e3c5f07d56fd765ffb698a46ca6` | Human | holder | 2026-12-03 |
-| `avita-worker-03` | not yet: first try answered 429 `RATE_LIMITED` | Human | holder | |
+| `avita-worker-03` | `did:sethu:19e1406bf25448f21c2687c3b544548a` | Human | holder | 2026-12-03 (second try; the first answered 429) |
 
 Warm-up DIDs (Tech Club, Student Asha) are left untouched.
 

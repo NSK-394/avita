@@ -47,6 +47,7 @@ Sources: the facilitator transcript (`~/Downloads/setu_transcript_accurate.txt`,
 | Keys / tenancy | Platform holds every private key; a presentation must come from the team holding the subject DID; issuing to another team's DID stores it for that team too; `POST /v1/credentials/import` exists | openapi.yaml |
 | Schema / issuer approval | Operator approval needed for both; lifetime quotas on dids, issuer_dids, schemas, credentials (values via `GET /v1/account`) | openapi.yaml |
 | `GET /v1/account` (quotas) | **Session token only** (`ss_sethu_`, from `POST /v1/session`); an API key answers 403 `SESSION_REQUIRED`. **Live 3 Dec: `POST /v1/session` answers 404 on the API host.** Read quotas from the console Usage panel (`docs/quotas.md`) | openapi.yaml L423, L2762; docs/sethu-tests.md |
+| Write rate limit | **Live 3 Dec:** the 5th write in a quick burst answered 429 `RATE_LIMITED` "too many writes; retry in 3 s", nothing written. The client must space writes and honour `Retry-After`, never loop | docs/sethu-tests.md |
 | DID create idempotency | DID `label` is unique per team: a repeat create answers 409 `CONFLICT` naming the existing DID, so a retry spends no slot. `issuer_dids` counts role `issuer` **or** any DID that called `POST /v1/issuers` | openapi.yaml L630-636, L944 |
 | Unapproved issuer | Refused **at issuance**: 403 `ISSUER_NOT_APPROVED` | openapi.yaml L1001 |
 | `issuer_approved` check | Chain approval per (DID, schema); any team may request any active schema. Not proof of "police": the app allow-list is the real check | openapi.yaml L944 |

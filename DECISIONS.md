@@ -29,3 +29,11 @@
 - Quotas are read by P1 from the Sethu console Usage panel; the quota script is removed because POST /v1/session answers 404 on the API host. Supersedes the 19:37 entries about scripts/sethu_quotas.py.
 - The certifi pin stays: the Phase 4 Sethu client must build its TLS context from certifi so a broken SSL_CERT_FILE (conda) cannot crash live mode.
 - DID budget (proposed): avita-police, avita-rogue-issuer, avita-worker-01..03; school verifier has no DID; warm-up DIDs are left untouched; credentials capped at 60.
+
+## 2026-12-03 19:56
+- DID budget approved; the rogue issuer DID is created without a role so no issuer slot is spent until it requests issuer status.
+- Manual Sethu setup runs in Git Bash with curl; the API key is read with `read -rsp` (not typed on the command line) and `SSL_CERT_FILE` is unset for that shell.
+
+## 2026-12-03 20:00
+- Schema v1 = `cleared_child_facing` (always shown) + disclosable `role_scope`, `age_18_plus`, `photo_sha256`; v2 = v1 + always-shown `national_registry_checked`. No name, DOB or address in either.
+- Public Sethu IDs (DIDs, schema IDs, approval status) are tracked in `docs/sethu-ids.md`.

@@ -1,0 +1,51 @@
+# Avita: continuous child-safety clearance on Sethu
+
+Team Avita, Sethu Hackathon (Winter School on Decentralised Trust, IIT Madras), 5 Dec 2026.
+
+> All police and case data in this project is **SIMULATED**. No real FIRs, names or photos.
+
+## What it does
+
+A simulated police unit (**issuer**) issues a "cleared for child-facing work" credential to school staff and van drivers (**holders**). The school (**verifier**) re-checks every worker each night. The credential's status follows the case:
+
+| Case event | Effect on the credential |
+|---|---|
+| FIR registered | Flag for review only. Status does not change |
+| Chargesheet / court cognizance + reviewer approval | Suspend |
+| Discharge / acquittal | Reinstate |
+| Conviction | Revoke (permanent) |
+
+- Credentials are valid for 12 months.
+- Schema v1 is rejected after a cutoff date; v2 is required.
+- The school sees only **"Cleared"** / **"Not currently cleared"**, plus the claims the worker chose to disclose (SD-JWT selective disclosure).
+
+Five attacks the demo shows being rejected: forged credential, edited claim, unapproved issuer, replay at a second school, impostor using a colleague's credential.
+
+## Layout
+
+| Path | What | Owner |
+|---|---|---|
+| `app/` | FastAPI app: config, db, routes, case rules, nightly job | P1 |
+| `app/chain/` | The **only** code that talks to Sethu (client, mock client, call logger) | P1 |
+| `tests/` | Unit tests | P1 |
+| `tests/attacks/` | Attack tests; each asserts **rejection** | P1 |
+| `docs/` | `api.md` (contract with P2), `quotas.md`, `sethu-tests.md` | P1 |
+| `docs/research/` | Problem research and idea validation | Team |
+| `data/` | `workers.json`, `cases.json`, `claims.md` (synthetic) | P4 |
+| `frontend/` | Web UI | P2 |
+| `DECISIONS.md` | Decision log | Team |
+
+## Rules
+
+- `SETHU_API_KEY` lives only in `.env` (git-ignored). Never commit, print or log it.
+- No personal data goes to Sethu (no name, dob, aadhaar, phone, email, address, roll number). Workers are referenced by an opaque `worker_ref`.
+- Live Sethu calls are run by P1 only. Quotas are lifetime and revoke is permanent.
+- Edit only the folders you own.
+
+## Running
+
+Python 3.11+, FastAPI, SQLite. Full instructions come in Phase 2 (scaffold) and Phase 11 (one-command demo).
+
+```bash
+cp .env.example .env   # SETHU_MODE=mock needs no key and makes no network calls
+```

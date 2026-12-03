@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+*.sqlite3
+*.db
+keys/
+*.pem
+.venv/
+venv/
+*.log
+.coverage
+htmlcov/
+.claude/settings.local.json

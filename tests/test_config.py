@@ -81,3 +81,28 @@ def test_reads_dotenv_file_when_env_unset(tmp_path):
 
 def test_missing_dotenv_file_is_fine(tmp_path):
     assert load_settings(environ={}, env_file=tmp_path / "missing.env").sethu_mode == "mock"
+
+
+def test_cors_origins_default_to_local_dev_servers():
+    assert "http://localhost:5173" in load_settings(environ={}, env_file=None).cors_origins
+
+
+def test_cors_origins_are_comma_separated_and_trimmed():
+    s = load_settings(environ={"AVITA_CORS_ORIGINS": " https://a.example/ , http://b.example:8080 "}, env_file=None)
+    assert s.cors_origins == ("https://a.example", "http://b.example:8080")
+
+
+def test_v1_cutoff_is_optional_and_needs_a_timezone():
+    assert load_settings(environ={}, env_file=None).v1_cutoff is None
+    s = load_settings(environ={"AVITA_V1_CUTOFF": "2026-12-05T10:00:00+05:30"}, env_file=None)
+    assert s.v1_cutoff.utcoffset().total_seconds() == 19800
+    with pytest.raises(ConfigError, match="timezone"):
+        load_settings(environ={"AVITA_V1_CUTOFF": "2026-12-05T10:00:00"}, env_file=None)
+    with pytest.raises(ConfigError, match="ISO 8601"):
+        load_settings(environ={"AVITA_V1_CUTOFF": "saturday"}, env_file=None)
+
+
+def test_default_db_file_depends_on_the_mode():
+    assert load_settings(environ={}, env_file=None).db_path == "avita-mock.db"
+    live = load_settings(environ={"SETHU_MODE": "live", "SETHU_API_KEY": FAKE_KEY}, env_file=None)
+    assert live.db_path == "avita-live.db"

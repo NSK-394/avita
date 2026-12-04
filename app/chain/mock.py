@@ -100,6 +100,12 @@ class MockSethu:
     def approve_issuer(self, did: str, schema_id: str) -> None:
         self._approved.add((did, schema_id))
 
+    def issuer_status(self, issuer_did: str, schema_id: str) -> dict:
+        """The chain's issuer record (spec `getIssuer`). The mock knows only approved pairs."""
+        if (issuer_did, schema_id) not in self._approved:
+            raise SethuError(404, "NOT_FOUND", "no issuer record for this DID and schema")
+        return {"issuer_did": issuer_did, "schema_id": schema_id, "status": "Approved"}
+
     # --- SethuClient ---------------------------------------------------------
 
     def issue_credential(

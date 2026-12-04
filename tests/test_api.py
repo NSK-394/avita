@@ -1,9 +1,13 @@
 """The HTTP API P2's frontend uses (docs/api.md), in mock mode."""
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.chain.live import LiveSethu
+from app.chain.mock import avita_mock
+from app.chain.mock_http import MockSethuTransport
 from app.config import load_settings
 from app.main import create_app
 from app.service import SCHOOL_A, SCHOOL_B
@@ -279,11 +283,37 @@ def test_cors_origins_come_from_config(tmp_path):
         assert r.headers.get("access-control-allow-origin") == "https://avita-ui.example"
 
 
-def test_live_mode_before_phase_7_answers_503_without_sending(tmp_path):
-    env = {"SETHU_MODE": "live", "SETHU_API_KEY": "fake-key-for-tests-only-0000"}  # secret-ok: not a real key
-    with make_client(tmp_path, **env) as c:
-        err = error(c.post("/credentials/issue", json={"worker_ref": "W-01"}), 503, "LIVE_CLIENT_NOT_BUILT")
-        assert err["source"] == "sethu"
+def test_live_mode_runs_the_demo_through_the_http_client(tmp_path):
+    # The real LiveSethu code (paths, headers, spacing) against the mock's logic; no socket is opened.
+    env = {"SETHU_MODE": "live", "SETHU_API_KEY": "fake-key-for-tests-only-0000",  # secret-ok: not a real key
+           "AVITA_DB_PATH": str(tmp_path / "live.db")}
+    settings = load_settings(environ=env, env_file=None)
+    transport = MockSethuTransport(avita_mock(Clock()))
+    live = LiveSethu(settings.sethu_base_url, settings.sethu_api_key, transport=transport, sleep=lambda _s: None)
+    with TestClient(create_app(settings, clock=Clock(), sethu=live)) as c:
+        issue(c, "W-01")
+        assert onboard(c, "W-01")["result"] == "cleared"
+        c.post("/cases/C-102/approve")
+        assert c.post("/nightly-check").json()["results"][0]["result"] == "not_cleared"
+        assert c.post("/attacks/replay").json()["rejected"] is True
+        calls = c.get("/calls").json()
+    assert {call["mode"] for call in calls} == {"live"}
+    paths = [r.url.path for r in transport.requests]
+    assert "/v1/credentials" in paths and "/v1/verify" in paths and any(p.endswith("/suspend") for p in paths)
+
+
+def test_live_mode_timeout_reaches_the_ui_as_504(tmp_path):
+    def hang(request):
+        raise httpx.ReadTimeout("no answer", request=request)
+
+    env = {"SETHU_MODE": "live", "SETHU_API_KEY": "fake-key-for-tests-only-0000",  # secret-ok: not a real key
+           "AVITA_DB_PATH": str(tmp_path / "live.db")}
+    settings = load_settings(environ=env, env_file=None)
+    live = LiveSethu(settings.sethu_base_url, settings.sethu_api_key, transport=httpx.MockTransport(hang),
+                     sleep=lambda _s: None)
+    with TestClient(create_app(settings, sethu=live)) as c:
+        err = error(c.post("/credentials/issue", json={"worker_ref": "W-01"}), 504, "SETHU_TIMEOUT")
+    assert err["source"] == "sethu" and "check before repeating" in err["message"]
 
 
 def test_validation_errors_never_echo_input_values(client):

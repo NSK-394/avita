@@ -4,10 +4,12 @@ import sqlite3
 
 import pytest
 
-from app.chain.base import SethuError, UnavailableSethu
+from app.chain.base import SethuError
 from app.chain.calllog import ClaimNotAllowed, LoggedSethu
 from app.chain.ids import POLICE_DID, WORKER_DIDS
+from app.chain.live import LiveSethu
 from app.chain.mock import avita_mock
+from app.chain.mock_http import MockSethuTransport
 from app.chain.schemas import V2_ID
 from app.db import init_db
 
@@ -70,9 +72,14 @@ def test_claims_outside_the_schemas_are_refused_before_any_call(db, pii):
     assert rows(db) == []  # nothing was sent, so nothing was logged
 
 
-def test_live_mode_before_phase_7_answers_503_and_logs_it(db):
-    client = LoggedSethu(UnavailableSethu(), db)
+def test_live_rate_limit_is_logged_with_mode_live(db):
+    transport = MockSethuTransport(avita_mock(), rate_limit=[3, 3])  # two 429s in a row
+    live = LiveSethu("https://sethu.invalid", "fake-key-for-tests-only-0000",  # secret-ok: not a real key
+                     transport=transport, sleep=lambda _s: None)
+    client = LoggedSethu(live, db)
     with pytest.raises(SethuError) as exc:
-        client.verify("anything")
-    assert (exc.value.status, exc.value.code) == (503, "LIVE_CLIENT_NOT_BUILT")
-    assert rows(db)[-1]["mode"] == "live"
+        issue(client)
+    assert (exc.value.status, exc.value.code) == (429, "RATE_LIMITED")
+    last = rows(db)[-1]
+    assert (last["mode"], last["ok"], last["http_status"], last["error_code"]) == ("live", 0, 429, "RATE_LIMITED")
+    assert "fake-key-for-tests-only-0000" not in json.dumps(rows(db))  # secret-ok: not a real key

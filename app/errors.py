@@ -24,7 +24,8 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(SethuError)
     async def sethu_error(_request: Request, exc: SethuError) -> JSONResponse:
-        status = exc.status if 400 <= exc.status < 500 or exc.status == 503 else 502
+        # 503 unreachable and 504 timeout are ours (live client); any other 5xx from Sethu becomes 502.
+        status = exc.status if 400 <= exc.status < 500 or exc.status in (503, 504) else 502
         return _error(status, exc.code, exc.message or "Sethu refused the request", source="sethu")
 
     @app.exception_handler(RequestValidationError)

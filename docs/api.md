@@ -1,6 +1,6 @@
 # Avita backend API (contract with P2)
 
-Status: **Phase 4, mock mode.** Every sample below is a real response from the running app (long tokens shortened with `...`). Live mode (Phase 7) keeps the same requests and responses; only the Sethu calls behind them become real.
+Status: **mock and live modes both work** (live client: Phase 7). Every sample below is a real response from the running app in mock mode (long tokens shortened with `...`). Live mode keeps the same requests and responses; only the Sethu calls behind them become real. In live mode each Sethu write waits until 5 s after the previous one, so issue, approve and status buttons can take up to ~5 s: show a spinner.
 
 ## Run it
 
@@ -43,7 +43,7 @@ cd setu-hackathon
 | 404 | `WORKER_NOT_FOUND`, `CASE_NOT_FOUND`, `UNKNOWN_ATTACK` |
 | 409 | `NO_CREDENTIAL` (issue one first), `CONVICTED` (no new clearance after a revoke, even after `/reset`), `SUSPENDED` (reinstate before issuing again), `FLAG_ONLY` (FIR), `ALREADY_APPLIED`, or Sethu's `CONFLICT` |
 | 422 | `VALIDATION_FAILED` with an `errors` list, e.g. `"body.schema_version: Input should be 'v1' or 'v2'"` |
-| 4xx/503 with `"source": "sethu"` | Sethu refused, e.g. `409 CONFLICT` "a revoked credential cannot be reinstated", `503 LIVE_CLIENT_NOT_BUILT` (live mode before Phase 7) |
+| 4xx/5xx with `"source": "sethu"` | Sethu refused, e.g. `409 CONFLICT` "a revoked credential cannot be reinstated". Live mode only: `429 RATE_LIMITED` (still limited after one wait), `503 SETHU_UNREACHABLE`, `504 SETHU_TIMEOUT` (the call may have gone through: refresh `/workers` before pressing again), `502` for any other Sethu failure |
 
 ---
 

@@ -15,3 +15,5 @@ venv/
 .coverage
 htmlcov/
 .claude/settings.local.json
+# live probe output (a synthetic, revoked test presentation)
+avita-probe-presentation.json

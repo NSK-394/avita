@@ -51,14 +51,3 @@ class SethuClient(Protocol):
     def reinstate(self, credential_id: str) -> dict: ...
 
     def revoke(self, credential_id: str) -> dict: ...
-
-
-class UnavailableSethu:
-    """SETHU_MODE=live before Phase 7: every call answers 503 and nothing is sent."""
-
-    mode = "live"
-
-    def _refuse(self, *_args: Any, **_kwargs: Any) -> dict:
-        raise SethuError(503, "LIVE_CLIENT_NOT_BUILT", "the live Sethu client arrives in Phase 7")
-
-    issue_credential = create_presentation = verify = suspend = reinstate = revoke = _refuse

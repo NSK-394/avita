@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__, errors
+from app.chain.base import SethuClient
 from app.chain.factory import make_sethu
 from app.chain.mock import utc_now
 from app.config import Settings, load_settings
@@ -22,12 +23,14 @@ from app.seed import seed
 from app.service import Avita
 
 
-def create_app(settings: Settings | None = None, *, clock: Callable[[], datetime] = utc_now) -> FastAPI:
+def create_app(settings: Settings | None = None, *, clock: Callable[[], datetime] = utc_now,
+               sethu: SethuClient | None = None) -> FastAPI:
+    """`sethu`: tests inject a client (e.g. LiveSethu on a mock transport); else SETHU_MODE picks one."""
     settings = settings or load_settings()
     init_db(settings.db_path)
     claim_mode(settings.db_path, settings.sethu_mode)  # a mock start must never wipe a live wallet
     seed(settings.db_path)
-    avita = Avita(settings, make_sethu(settings, clock=clock), clock=clock)
+    avita = Avita(settings, make_sethu(settings, clock=clock, inner=sethu), clock=clock)
     if settings.sethu_mode == "mock":
         avita.forget_mirrored_state()  # a fresh process means a fresh mock Sethu
 

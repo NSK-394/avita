@@ -211,6 +211,8 @@ class MockSethu:
         digests_ok = set(map(digest, sd.disclosures)) <= set(payload.get("_sd") or [])
         schema = self._schemas.get(schema_id)
         schema_problems = validate_claims(schema, claims, partial=True) if schema else ["schema not found"]
+        if not digests_ok:  # live Sethu, probe T8 (4 Dec): an edited disclosure fails schema_match too; withheld ones do not (T12)
+            schema_problems = [*schema_problems, "a disclosed claim is not covered by the issuer's digests"]
         try:
             in_period = self._clock() <= _parse_time(payload.get("validUntil"))
         except (TypeError, ValueError):

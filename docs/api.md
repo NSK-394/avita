@@ -275,14 +275,14 @@ What each school holds after a successful check.
   "rejected": true,
   "rejected_by": ["sethu"],
   "stage": "verification",
-  "reasons": ["sethu:signature", "sethu:holder_binding"],
+  "reasons": ["sethu:signature", "sethu:schema_match", "sethu:holder_binding"],
   "school_view": "not_cleared"
 }
 ```
 
-| Attack | `rejected_by` | `reasons` (mock) |
+| Attack | `rejected_by` | `reasons` (mock; every `sethu:` reason here matches the live probes of 4 Dec) |
 |---|---|---|
-| `edited-claim` | `sethu` | `sethu:signature`, `sethu:holder_binding` |
+| `edited-claim` | `sethu` | `sethu:signature`, `sethu:schema_match`, `sethu:holder_binding` |
 | `replay` (Greenfield's presentation at Riverside) | `sethu` | `sethu:holder_binding` |
 | `impostor` (W-03 with W-01's credential) | `avita` | `avita:holder_mismatch`, `avita:photo_mismatch` |
 | `unapproved-issuer` (rogue DID) | `avita` | `avita:issuer_not_trusted` |

@@ -2,6 +2,20 @@
 
 For P2. Checked against `Avita Frontend Brief.pdf` and `docs/api.md`. Code read only, not run.
 
+## What to do next (4 Dec afternoon), in this order
+
+The backend is ready, and since 4 Dec it has been checked against real Sethu (all live probes pass, including selective disclosure). Code freeze is **Sat 10:30**. Aim to have steps 1-5 working against the mock backend **by tonight**, so P1 can rehearse in live mode on Saturday morning.
+
+1. **Run the backend locally in mock mode** (no key, no network): see `README.md` "Running (dev)". It serves on `http://localhost:8000`. In `api.ts`, set the axios `baseURL` to that and drop the `/api` prefix everywhere (wiring map below).
+2. **Police screen:** `GET /workers`, `POST /credentials/issue`, `GET /cases` with an **Approve** button per case, and `POST /status/{worker_ref}/{action}`. Show refusals as messages, not as crashes: `409 FLAG_ONLY` (approving the FIR `C-101`), `409 CONFLICT` (reinstate after revoke: enable that button), `409 CONVICTED`, `409 SUSPENDED`.
+3. **Worker wallet:** the share checkboxes are exactly `role_scope`, `age_18_plus` and `photo_sha256`, then **Present to school** (`POST /presentations`). This is the judging highlight, and it now works on real Sethu: unticked claims are never sent.
+4. **School screen:** `POST /challenges`, then `POST /verify` (see "Verify flow" below). Show only a big **Cleared** / **Not currently cleared**, plus what was disclosed. Add a **Run nightly check now** button (`POST /nightly-check`). The school list reads `GET /disclosed`, never `/workers`.
+5. **Attack panel:** 5 buttons, `POST /attacks/{name}`. Show `rejected_by` (Sethu or Avita) and `reasons`. The edited-claim attack now lists **three** reasons: `sethu:signature`, `sethu:schema_match`, `sethu:holder_binding` (`docs/api.md`, updated 4 Dec).
+6. **Sethu call strip:** `GET /calls`, with a **Clear** button (`POST /reset`).
+7. **Live-mode behaviour:** each Sethu write takes **5 s or more** in live mode, so show a spinner and disable the button while waiting. On `504 SETHU_TIMEOUT`, reload `/workers` before letting anyone press again, because the action may have gone through. Show `429` and `503` as "Sethu is busy / unreachable, try again". **Never retry automatically.**
+8. **Login:** keep the page as a **role picker** only. Remove the "Continue with digital identity" button, the browser password and the "approving officer name" field. If P1 adds a backend token later, it is one header in `api.ts`.
+9. **Put the code in the repo:** commit it under `frontend/` (empty now) and push it, so P1 can run frontend and backend together for the rehearsal. No `node_modules`, no `.env`.
+
 ## Verdict
 
 The look is good: login page, SIMULATED banner, police console, wallet card, loading/error states. But **every backend call points to an API that does not exist** (`/api/...`), and the screens that win the demo are missing: worker presents, choose what to share, nightly check, attack panel, case Approve. Wire to `docs/api.md` first; polish later.

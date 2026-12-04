@@ -52,3 +52,16 @@
 - The live client spaces Sethu writes 5 s apart. It retries only once, and only after a 429 with Retry-After of 30 s or less. A timeout or lost connection is never retried.
 - Live probes run against a spare holder DID (`avita-probe-01`), never a demo worker's. At most 3 credentials per run.
 - The live app and the probe script must not run at the same time, because write spacing is per process.
+
+## 2026-12-04 13:06
+- The synthetic seed upserts the demo workers on every start; it is their source of truth.
+- `scripts/run.sh` is the way to run the demo: mock by default, live only as `live NAME` with a fresh `avita-live-NAME.db` per rehearsal and a separate one for the demo.
+
+## 2026-12-04 14:08
+- The demo runs on live Sethu (`scripts/run.sh live demo`, fresh database); mock is only for development, tests and an announced fallback.
+
+## 2026-12-04 19:44
+- No caller authentication for the consent-request flow. It is a local demo build: worker and school identity are asserted in the request body, and `X-Avita-Role: police` is a demo-level label, not security. This will be listed as an open risk, not fixed.
+
+## 2026-12-04 19:44
+- The fake login lists the demo accounts with their demo credentials pre-filled on screen; one click on an account plus "Log in" enters that role's screen. No real auth, no stored passwords, no tokens.

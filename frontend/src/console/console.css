@@ -1297,6 +1297,347 @@
   color: var(--k-text);
 }
 
+/* ---- Login (demo accounts, no real authentication) ---- */
+.console .k-account-chip {
+  padding: 5px 12px;
+  border: 1px solid #4A4A54;
+  border-radius: 9999px;
+  color: var(--k-white);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.console .k-login-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px 56px;
+}
+
+.console .k-login-card {
+  width: 100%;
+  max-width: 480px;
+  background-color: var(--k-white);
+  border: 1px solid var(--k-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.console .k-login-brand {
+  background-color: var(--k-black);
+  padding: 18px 24px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.console .k-login-tag {
+  color: var(--k-grey);
+  font-size: 12.5px;
+}
+
+.console .k-login-body {
+  padding: 24px;
+}
+
+.console .k-login-body h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.console .k-login-lead {
+  margin: 0 0 16px;
+  color: var(--k-muted);
+  font-size: 13.5px;
+}
+
+.console .k-account-section {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--k-line);
+}
+
+.console .k-account-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.console .k-account {
+  appearance: none;
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1.5px solid var(--k-line);
+  background-color: var(--k-white);
+  color: var(--k-text);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.console .k-account:hover {
+  border-color: var(--k-black);
+}
+
+.console .k-account.is-selected {
+  border-color: var(--k-black);
+  background-color: #FAF8F2;
+}
+
+.console .k-account-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.console .k-account-copy strong {
+  font-size: 13.5px;
+}
+
+.console .k-account-copy small {
+  font-size: 12px;
+  color: var(--k-muted);
+}
+
+.console .k-account-cred {
+  font-size: 11.5px;
+  color: var(--k-muted);
+  white-space: nowrap;
+}
+
+/* ---- School: staff roster, requests table, result ---- */
+.console .k-req-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.console .k-req-title-row .k-section-title {
+  margin: 0;
+}
+
+.console .k-req-title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.console .k-req-table-title {
+  margin-top: 22px;
+}
+
+.console .k-nightly-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.console .k-roster-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+.console .k-request-result {
+  margin: 18px 0 4px;
+}
+
+.console .k-table-wrap {
+  overflow-x: auto;
+  background-color: var(--k-white);
+  border: 1px solid var(--k-line);
+  border-radius: 12px;
+}
+
+.console .k-req-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.console .k-req-table th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--k-muted);
+  border-bottom: 1px solid var(--k-line);
+  white-space: nowrap;
+}
+
+.console .k-req-table td {
+  padding: 10px 12px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--k-line);
+}
+
+.console .k-req-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.console .k-req-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--k-muted);
+}
+
+.console .k-req-result-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.console .k-chip-status.is-notcleared {
+  background-color: var(--k-red-soft);
+  color: var(--k-red-ink);
+}
+
+.console .k-chip-status.is-pending {
+  background-color: var(--k-white);
+  color: var(--k-text);
+  border: 1px solid var(--k-black);
+}
+
+.console .k-chip-status.is-approved {
+  background-color: var(--k-black);
+  color: var(--k-white);
+}
+
+.console .k-chip-status.is-declined,
+.console .k-chip-status.is-rejected {
+  background-color: var(--k-grey);
+  color: var(--k-text);
+}
+
+.console .k-chip-status.is-verified {
+  background-color: var(--k-green);
+  color: var(--k-white);
+}
+
+.console .k-gate-section {
+  margin-top: 36px;
+  padding-top: 22px;
+  border-top: 1px solid var(--k-line);
+}
+
+/* ---- Worker: inbox and consent panel ---- */
+.console .k-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background-color: var(--k-black);
+  color: var(--k-yellow);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.console .k-inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.console .k-inbox-item {
+  border: 1px solid var(--k-line);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.console .k-inbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.console .k-inbox-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.console .k-inbox-copy small,
+.console .k-inbox-past small {
+  font-size: 12px;
+  color: var(--k-muted);
+}
+
+.console .k-inbox-earlier {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--k-line);
+}
+
+.console .k-inbox-earlier h4 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--k-muted);
+}
+
+.console .k-inbox-past {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.console .k-consent-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--k-line);
+}
+
+.console .k-consent-ask {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.console .k-consent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.console .k-disclose-item.is-locked {
+  cursor: default;
+}
+
+.console .k-disclose-item .k-lock-icon {
+  margin-left: auto;
+  color: var(--k-muted);
+  flex-shrink: 0;
+}
+
+.console .k-gate-heading {
+  margin-top: 22px;
+}
+
 /* Spinner */
 .console .k-spin {
   animation: k-rotate 900ms linear infinite;
@@ -1388,3 +1729,18 @@
   }
 }
 
+@media (max-width: 520px) {
+  .console .k-account {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .console .k-account-cred {
+    grid-column: 2;
+    white-space: normal;
+  }
+  .console .k-login-main {
+    padding: 20px 12px 40px;
+  }
+  .console .k-account-chip {
+    display: none;
+  }
+}

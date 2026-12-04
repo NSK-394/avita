@@ -27,8 +27,8 @@ The app opens on a demo login (`/login`): click an account, its username and the
 | Role | Route | Screen |
 |---|---|---|
 | Police reviewer | `/police/dashboard` | workers, cases, Issue, status buttons, **Issue after PCC** for a revoked worker |
-| Worker W-01, W-02, W-03 | `/wallet/dashboard` | own clearance (`GET /wallet/{ref}`), request inbox with the consent panel, direct presentation |
-| Greenfield Public School | `/school/dashboard` | staff roster, **Request verification**, requests table, **Verify**, nightly check, gate check |
+| Worker W-01, W-02, W-03 | `/wallet/dashboard` | own clearance (`GET /wallet/{ref}`), request inbox with the consent panel |
+| Greenfield Public School | `/school/dashboard` | staff roster, **Request verification**, requests table, **Verify**, nightly check, stored disclosures |
 | any login | `/attack/dashboard` | the five attacks |
 
 School and worker screens show only a `worker_ref` and a role label (never a display name) and never a credential id.

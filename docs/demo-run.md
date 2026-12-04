@@ -17,10 +17,10 @@ The app opens on a demo login. There is no real authentication: click an account
 | Account (click it) | Username / password | Screen |
 |---|---|---|
 | Police reviewer | `police.reviewer` / `demo` | Police: workers, cases, Issue, status buttons, Issue after PCC |
-| Worker W-01, W-02, W-03 | `W-01` / `demo` (and `W-02`, `W-03`) | Worker: own clearance, request inbox, direct presentation |
-| Greenfield Public School | `greenfield.school` / `demo` | School: staff requests, nightly check, gate check |
+| Worker W-01, W-02, W-03 | `W-01` / `demo` (and `W-02`, `W-03`) | Worker: own clearance, request inbox with the consent panel |
+| Greenfield Public School | `greenfield.school` / `demo` | School: staff requests, nightly check, stored disclosures |
 
-To change person, press **Log out** and pick the next account. Every tab has its own login, so two tabs can be two people at once (school in one, worker in the other). The consent flow (below) goes through the backend, so the other tab shows the change within about 4 s, or press **Refresh** on the school screen. The older challenge flow (steps 4 to 6 and 13) keeps its hand-over in the page's memory, so do that one in a single tab and switch person with Log out. Every screen keeps the "SIMULATED police unit, synthetic data" strip, **Reset demo** and the Sethu calls panel (the login screen has the strip only).
+To change person, press **Log out** and pick the next account. Every tab has its own login, so two tabs can be two people at once (school in one, worker in the other). Every check goes through a consent request on the backend, so the other tab shows the change within about 4 s, or press **Refresh** on the school screen; with a single tab, just switch person with Log out. Every screen keeps the "SIMULATED police unit, synthetic data" strip, **Reset demo** and the Sethu calls panel (the login screen has the strip only).
 
 ## Walkthrough (about 10 min, mock mode)
 
@@ -31,20 +31,20 @@ The Sethu calls panel on the right gains a row for every Sethu call; a refused o
 | 1 | Police | Open the page | Strip "SIMULATED police unit, synthetic data". W-01, W-02, W-03 show **NOT ISSUED**; cases C-101 to C-104 |
 | 2 | Police | **Issue** W-01, W-02, W-03 | Each turns **ACTIVE**; the button becomes **Re-issue** (asks to confirm) |
 | 3 | Police | **Approve** C-101 (FIR) | Notice "an FIR only flags the worker for review; it never changes the clearance". W-01 stays ACTIVE |
-| 4 | School | Section **Gate check without a request**: **Create challenge** | "Challenge active. Ask the worker to press Present to school." |
-| 5 | Worker | Log in as W-01. In **Present at the gate without a request**, untick **Over 18**, then **Present to Greenfield Public School** | "Will share: role_scope, photo_sha256", "Withheld: Over 18", then "Presentation ready for Greenfield Public School" |
-| 6 | School | Gate check: **Verify presentation** | Green **CLEARED**. "What was shared": cleared for child-facing work, national registry checked, Role Van driver, photo fingerprint. **No Over 18** (withheld) |
+| 4 | School | **Request verification** on W-01 | A **Pending** row "Role, Over 18, Photo"; the button becomes **Request open** (disabled) |
+| 5 | Worker | Log in as W-01. Inbox "Requests from schools": **Review**, untick **Over 18**, then **Approve** | "Will share: Role, Photo", "Withheld: Over 18", then "Approved for Greenfield Public School. Shared: Role, Photo." The request leaves the inbox |
+| 6 | School | **Refresh** (or wait about 4 s), then **Verify** on the Approved row | Green **Cleared**. "What was shared": cleared for child-facing work, national registry checked, Role Van driver, photo fingerprint, valid until. **No Over 18** (withheld) |
 | 7 | Police | **Approve** C-102 (chargesheet) | W-01 **SUSPENDED** |
 | 8 | School | **Run nightly check now** (top of the page) | W-01's row shows a red **Not currently cleared** and "Do not assign child-facing duties. Contact your police unit." No reason, never the word "suspended" |
-| 9 | Worker | Log in as W-01 | **SUSPENDED**, "Your clearance is currently suspended.", Present button disabled |
+| 9 | Worker | Log in as W-01 | **SUSPENDED**, "Your clearance is currently suspended.", the QR tile marked "Not valid right now" |
 | 10 | Police, then School | **Approve** C-103 (acquittal), then **Run nightly check now** | W-01 **ACTIVE** again; W-01's row shows a green **Cleared** |
 | 11 | Police | **Approve** C-104 (conviction) | W-03 **REVOKED** |
 | 12 | Police | **Reinstate** W-03, then **Issue** W-03 | "a revoked credential cannot be reinstated" (409 CONFLICT), then "W-03 has a revoked clearance; no new clearance can be issued" (409 CONVICTED). W-03's row now has **Issue after PCC** (see C10 to C12) |
-| 13 | School, Worker, School | Gate check: **New challenge**; log in as W-02, untick **Photo**, Present; School **Verify presentation** | **NOT CURRENTLY CLEARED**: the school requires the photo |
+| 13 | School, Worker, School | **Request verification** on W-02; log in as W-02, **Review**, untick **Photo**, **Approve**; School **Verify** | Red **Not currently cleared**, "What was shared": "Nothing was kept." The school requires the photo |
 | 14 | Attack demo | **Run all five** | "5 of 5 attacks stopped", blocked by: forged → Sethu (`signature`, `holder_binding`); edited claim → Sethu (`signature`, `schema_match`, `holder_binding`); unapproved issuer → Avita (`issuer_not_trusted`); replay → Sethu (`holder_binding`); impostor → Avita (`holder_mismatch`, `photo_mismatch`) |
 | 15 | Header | **Reset demo** → Confirm | Calls and school records cleared, cases back to **Approve**. W-03 **stays REVOKED** (Sethu state is never undone) |
 
-Steps 1 to 15 were checked against the backend on 4 Dec (`docs/sethu-tests.md` has the live probes). The frontend's own Playwright suite covers the same flow, plus the login routing and the consent flow below: `cd frontend && npx playwright test` (mock backend only, see below; it runs one test at a time because the backend is shared).
+Steps 1 to 15 run only through consent requests (there is no present-at-the-gate path on the worker or school screen). The frontend's own Playwright suite covers the same flow, plus the login routing and the consent flow below: `cd frontend && npx playwright test` (mock backend only, see below; it runs one test at a time because the backend is shared). `docs/sethu-tests.md` has the live probes.
 
 ## Consent walkthrough: apply, request, choose, verify, change (about 8 min, mock mode)
 

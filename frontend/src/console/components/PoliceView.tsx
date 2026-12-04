@@ -77,6 +77,7 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
   const [loadError, setLoadError] = useState('');
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [confirmIssueRef, setConfirmIssueRef] = useState<string | null>(null);
   const [confirmRevokeRef, setConfirmRevokeRef] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'refusal' | 'err'; text: string } | null>(null);
 
@@ -133,11 +134,19 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
     }
   };
 
-  const handleIssue = (workerRef: string) =>
+  const issueCredential = (workerRef: string) =>
     runAction(`issue-${workerRef}`, async () => {
       await api.issueCredential(workerRef, 'v2');
       return `Issued v2 clearance for ${workerRef}.`;
     });
+
+  const handleIssue = (workerRef: string, isActive: boolean) => {
+    if (isActive) {
+      setConfirmIssueRef(workerRef);
+      return;
+    }
+    issueCredential(workerRef);
+  };
 
   const handleStatus = (workerRef: string, action: StatusAction) => {
     setConfirmRevokeRef(null);
@@ -168,6 +177,33 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
           </p>
         </div>
       </div>
+
+      {confirmIssueRef && (
+        <div className="k-confirm-card" role="dialog" aria-modal="false" aria-label="Confirm credential re-issue">
+          <div className="k-confirm-body">
+            <strong>Re-issue clearance for {confirmIssueRef}?</strong>
+            <p>This replaces the worker&apos;s current active credential.</p>
+          </div>
+          <div className="k-confirm-actions">
+            <button type="button" className="k-btn-outline k-btn-sm" disabled={anyBusy} onClick={() => setConfirmIssueRef(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="k-btn-yellow k-btn-sm"
+              disabled={anyBusy}
+              onClick={() => {
+                const workerRef = confirmIssueRef;
+                setConfirmIssueRef(null);
+                issueCredential(workerRef);
+              }}
+              data-police-confirm-reissue
+            >
+              Confirm re-issue
+            </button>
+          </div>
+        </div>
+      )}
 
       {notice && (
         <div
@@ -260,13 +296,13 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
                           type="button"
                           className="k-btn-yellow k-btn-sm"
                           disabled={anyBusy}
-                          onClick={() => handleIssue(w.worker_ref)}
+                          onClick={() => handleIssue(w.worker_ref, st === 'active')}
                           data-police-issue={w.worker_ref}
                         >
                           {busyKey === `issue-${w.worker_ref}` && (
                             <Loader2 size={13} className="k-spin" aria-hidden="true" />
                           )}
-                          <span>Issue</span>
+                          <span>{st === 'active' ? 'Re-issue' : 'Issue'}</span>
                         </button>
 
                         <button

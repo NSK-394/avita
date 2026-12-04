@@ -339,6 +339,7 @@ export function WorkerView({
               </div>
             )}
           </div>
+          <p className="k-qr-caption">Illustrative QR preview — use “Present to school” to create a live presentation.</p>
         </div>
       </section>
 

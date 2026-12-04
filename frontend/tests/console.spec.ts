@@ -1,8 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 
-const ARTIFACT_DIR =
-  'C:\\Users\\DELL\\.gemini\\antigravity\\brain\\4e85785d-f58d-42aa-861b-f3fffe769f6f';
+const ARTIFACT_DIR = resolve(process.cwd(), 'test-results');
 
 async function enterConsole(page: Page, role: 'police' | 'wallet' | 'school') {
   await page.goto(`/${role}/dashboard`);
@@ -131,6 +130,7 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
     // Sethu strip has calls and Clear empties it
     await expect(page.locator('.k-sethu-desktop .k-sethu-row').first()).toBeVisible();
     await page.locator('[data-clear-calls]').click();
+    await page.locator('[data-confirm-clear-calls]').click();
     await expect(page.locator('.k-sethu-desktop .k-sethu-empty')).toBeVisible();
   });
 
@@ -144,7 +144,7 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
       await route.continue();
     });
 
-    const btn = page.locator('[data-police-issue="W-01"]');
+    const btn = page.locator('[data-police-issue="W-03"]');
     await btn.click();
     await expect(btn).toBeDisabled();
     await expect(btn.locator('.k-spin')).toBeVisible();

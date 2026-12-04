@@ -29,9 +29,15 @@ function isCallOk(entry: SethuCallEntry): boolean {
 
 export function SethuLogPanel({ calls, clearing, onClear }: SethuLogPanelProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const latest = calls[0];
   const latestOk = latest ? isCallOk(latest) : true;
   const latestTime = latest ? formatCallTime(latest.at) : null;
+  const requestClear = () => setConfirmClear(true);
+  const confirmAndClear = () => {
+    setConfirmClear(false);
+    onClear();
+  };
 
   return (
     <>
@@ -67,11 +73,24 @@ export function SethuLogPanel({ calls, clearing, onClear }: SethuLogPanelProps) 
             type="button"
             className="k-btn-dark-outline"
             disabled={clearing}
-            onClick={onClear}
+            onClick={requestClear}
             data-clear-calls
           >
             {clearing ? 'Clearing…' : 'Clear'}
           </button>
+          {confirmClear && (
+            <div className="k-sethu-confirm" role="alertdialog" aria-label="Confirm clear Sethu calls">
+              <span>Clear the visible Sethu call log?</span>
+              <div>
+                <button type="button" className="k-btn-dark-outline" disabled={clearing} onClick={() => setConfirmClear(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="k-btn-yellow" disabled={clearing} onClick={confirmAndClear} data-confirm-clear-calls>
+                  Confirm clear
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -102,10 +121,23 @@ export function SethuLogPanel({ calls, clearing, onClear }: SethuLogPanelProps) 
                 type="button"
                 className="k-btn-dark-outline"
                 disabled={clearing}
-                onClick={onClear}
+                onClick={requestClear}
               >
                 {clearing ? 'Clearing…' : 'Clear'}
               </button>
+              {confirmClear && (
+                <div className="k-sethu-confirm" role="alertdialog" aria-label="Confirm clear Sethu calls">
+                  <span>Clear the visible Sethu call log?</span>
+                  <div>
+                    <button type="button" className="k-btn-dark-outline" disabled={clearing} onClick={() => setConfirmClear(false)}>
+                      Cancel
+                    </button>
+                    <button type="button" className="k-btn-yellow" disabled={clearing} onClick={confirmAndClear}>
+                      Confirm clear
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

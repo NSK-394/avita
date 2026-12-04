@@ -115,11 +115,7 @@ export function ConsoleShell() {
   return (
     <div className="console">
       <div className="k-notice-strip">
-        {sethuMode === 'live'
-          ? 'LIVE Sethu mode — real verifiable credential network'
-          : sethuMode === 'offline'
-            ? 'Backend not reachable'
-            : 'SIMULATED police unit, synthetic data · Mock mode'}
+        SIMULATED police unit, synthetic data{sethuMode === 'offline' ? ' · Backend not reachable' : ''}
       </div>
 
       <header className="k-header">

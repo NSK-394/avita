@@ -1,11 +1,26 @@
 import { test, expect, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
+import { loginAs, type AccountId } from './helpers';
 
 const ARTIFACT_DIR = resolve(process.cwd(), 'test-results');
 
-async function enterConsole(page: Page, role: 'police' | 'wallet' | 'school') {
-  await page.goto(`/${role}/dashboard`);
-  await expect(page).toHaveURL(new RegExp(`/${role}/dashboard$`));
+async function enterConsole(page: Page, account: AccountId) {
+  await page.goto('/login');
+  await loginAs(page, account);
+}
+
+/** Police screen: make sure a worker holds an active clearance, whatever an earlier run left behind. */
+async function policeEnsureActive(page: Page, ref: string) {
+  const row = page.locator(`[data-police-worker="${ref}"]`);
+  await expect(row).toBeVisible();
+  const text = await row.innerText();
+  if (text.includes('ACTIVE')) return;
+  if (text.includes('SUSPENDED')) {
+    await page.locator(`[data-police-reinstate="${ref}"]`).click();
+  } else {
+    await page.locator(`[data-police-issue="${ref}"]`).click();
+  }
+  await expect(row).toContainText('ACTIVE');
 }
 
 test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
@@ -22,11 +37,8 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
     await expect(page.locator('[data-police-worker="W-03"]')).toBeVisible();
 
     // Issue credentials for W-01 and W-02 (W-03 stays unissued or issued for case test)
-    await page.locator('[data-police-issue="W-01"]').click();
-    await expect(page.locator('[data-police-worker="W-01"]')).toContainText('ACTIVE');
-
-    await page.locator('[data-police-issue="W-02"]').click();
-    await expect(page.locator('[data-police-worker="W-02"]')).toContainText('ACTIVE');
+    await policeEnsureActive(page, 'W-01');
+    await policeEnsureActive(page, 'W-02');
 
     // Approve C-101 (FIR -> 409 FLAG_ONLY) shows calm refusal message
     await page.locator('[data-case-approve="C-101"]').click();
@@ -42,7 +54,7 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
   });
 
   test('2. Worker: selective disclosure checkboxes send ONLY checked fields in POST /presentations', async ({ page }) => {
-    await enterConsole(page, 'wallet');
+    await enterConsole(page, 'W-01');
 
     // Test combination 1: only photo_sha256 checked
     await page.locator('[data-disclose="role_scope"]').uncheck();
@@ -76,19 +88,19 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
   test('3. School: challenge + verify shows CLEARED and disclosed fields; suspended shows NOT CURRENTLY CLEARED with no reason', async ({ page }) => {
     await enterConsole(page, 'school');
 
-    // Create challenge -> switch to Worker -> Present -> switch to School -> Verify
-    await page.locator('[data-school-verify]').click();
-    await expect(page.locator('.k-school-empty-card')).toContainText('Challenge active');
+    // Create challenge -> log in as the worker -> Present -> log in as the school -> Verify
+    await page.locator('[data-gate-check] [data-school-verify]').click();
+    await expect(page.locator('[data-gate-check] .k-school-empty-card')).toContainText('Challenge active');
 
-    await page.locator('[data-console-tab="worker"]').click();
+    await loginAs(page, 'W-01');
     await page.locator('[data-present-submit]').click();
     await expect(page.locator('[data-presentation-ready]')).toBeVisible();
 
-    await page.locator('[data-console-tab="school"]').click();
-    await page.locator('[data-school-verify]').click();
+    await loginAs(page, 'school');
+    await page.locator('[data-gate-check] [data-school-verify]').click();
 
     await expect(page.locator('[data-school-banner="cleared"]')).toContainText('CLEARED');
-    await expect(page.locator('[aria-label="What was shared"]')).toContainText('Over 18');
+    await expect(page.locator('[data-gate-check] [aria-label="What was shared"]')).toContainText('Over 18');
 
     // Capture School CLEARED screenshots at 390x844 and 1440x900
     await page.setViewportSize({ width: 390, height: 844 });
@@ -97,20 +109,20 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
     await page.screenshot({ path: resolve(ARTIFACT_DIR, 'school-1440x900.png'), fullPage: true });
 
     // Police suspends W-01 -> School nightly check shows NOT CURRENTLY CLEARED with NO reason
-    await page.locator('[data-console-tab="police"]').click();
+    await loginAs(page, 'police');
     await page.locator('[data-police-suspend="W-01"]').click();
     await expect(page.locator('[data-police-worker="W-01"]')).toContainText('SUSPENDED');
 
-    await page.locator('[data-console-tab="school"]').click();
+    await loginAs(page, 'school');
     await page.locator('[data-nightly-check]').click();
-    await expect(page.locator('[data-school-banner="not_cleared"]')).toContainText('NOT CURRENTLY');
+    await expect(page.locator('[data-nightly-result="W-01"]')).toHaveText('Not currently cleared');
     const schoolText = await page.locator('.k-school-wrap').innerText();
     expect(schoolText.toLowerCase()).not.toContain('suspended');
     expect(schoolText.toLowerCase()).not.toContain('revoked');
     expect(schoolText.toLowerCase()).not.toContain('expired');
 
     // Reinstate W-01 back to active so subsequent attack tests have clean active state
-    await page.locator('[data-console-tab="police"]').click();
+    await loginAs(page, 'police');
     await page.locator('[data-police-reinstate="W-01"]').click();
     await expect(page.locator('[data-police-worker="W-01"]')).toContainText('ACTIVE');
   });
@@ -146,6 +158,9 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
 
     const btn = page.locator('[data-police-issue="W-03"]');
     await btn.click();
+    // A worker who already holds a clearance gets the Re-issue confirmation first
+    const confirmReissue = page.locator('[data-police-confirm-reissue]');
+    if (await confirmReissue.isVisible()) await confirmReissue.click();
     await expect(btn).toBeDisabled();
     await expect(btn.locator('.k-spin')).toBeVisible();
     // Try clicking again while disabled

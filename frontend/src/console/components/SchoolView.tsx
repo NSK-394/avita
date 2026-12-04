@@ -5,11 +5,11 @@ import {
   ApiClientError,
   type ChallengeResponse,
   type DisclosedRecord,
-  type NightlyCheckResponse,
   type PresentationResponse,
   type VerifyResponse,
 } from '../../api';
 import { SCHOOL_AUDIENCES } from './WorkerView';
+import { SchoolRequests } from './SchoolRequests';
 
 export interface SchoolViewProps {
   refreshEpoch: number;
@@ -49,7 +49,30 @@ function formatDisclosedValue(key: string, val: unknown): string {
   return String(val ?? '—');
 }
 
-export function SchoolView({
+/**
+ * The school screen: the consent-request flow first (staff roster, requests, nightly check),
+ * then the original gate check, where the school makes a challenge and the worker presents.
+ */
+export function SchoolView(props: SchoolViewProps) {
+  return (
+    <div className="k-school-wrap">
+      <SchoolRequests
+        refreshEpoch={props.refreshEpoch}
+        onCallsChanged={props.onCallsChanged}
+        onAnnounce={props.onAnnounce}
+      />
+      <section className="k-gate-section" aria-label="Gate check without a request" data-gate-check>
+        <h2 className="k-section-title">Gate check without a request</h2>
+        <p className="k-police-sub">
+          The challenge flow: create a challenge, the worker presents against it, then verify here.
+        </p>
+        <GateCheck {...props} />
+      </section>
+    </div>
+  );
+}
+
+function GateCheck({
   refreshEpoch,
   activeChallenge,
   pendingPresentation,
@@ -64,9 +87,8 @@ export function SchoolView({
   );
   const [disclosedList, setDisclosedList] = useState<DisclosedRecord[]>([]);
 
-  const [busyMode, setBusyMode] = useState<'verify' | 'nightly' | null>(null);
+  const [busyMode, setBusyMode] = useState<'verify' | null>(null);
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null);
-  const [nightlyResult, setNightlyResult] = useState<NightlyCheckResponse | null>(null);
   const [backendError, setBackendError] = useState<string>('');
 
   const inFlightRef = useRef(false);
@@ -96,7 +118,6 @@ export function SchoolView({
     inFlightRef.current = true;
     setBusyMode('verify');
     setBackendError('');
-    setNightlyResult(null);
 
     try {
       if (pendingPresentation && pendingPresentation.audience === audience) {
@@ -162,55 +183,6 @@ export function SchoolView({
     }
   };
 
-  const handleNightlyCheck = async () => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    setBusyMode('nightly');
-    setBackendError('');
-
-    try {
-      const res = await api.runNightlyCheck();
-      setNightlyResult(res);
-      await loadDisclosed();
-      onCallsChanged();
-
-      const match = res.results.find(
-        (r) => r.audience === audience && r.worker_ref === workerRef
-      ) ?? res.results[0];
-      if (match) {
-        setVerifyResult({
-          verification_id: 0,
-          worker_ref: match.worker_ref,
-          audience: match.audience,
-          result: match.result,
-          disclosed: {},
-          valid_until: null,
-          checked_at: res.checked_at,
-        });
-        onAnnounce(
-          match.result === 'cleared'
-            ? `${match.worker_ref}: CLEARED`
-            : `${match.worker_ref}: NOT CURRENTLY CLEARED`
-        );
-      } else {
-        onAnnounce('Nightly check completed: no stored presentations.');
-      }
-    } catch (err) {
-      const apiErr =
-        err instanceof ApiClientError
-          ? err
-          : new ApiClientError('unreachable', 'Backend not reachable');
-      onCallsChanged();
-      setBackendError(
-        apiErr.kind === 'unreachable' ? 'Backend not reachable' : apiErr.userMessage
-      );
-      onAnnounce(apiErr.userMessage);
-    } finally {
-      inFlightRef.current = false;
-      setBusyMode(null);
-    }
-  };
-
   const hasPendingForAudience = Boolean(
     pendingPresentation && pendingPresentation.audience === audience
   );
@@ -218,7 +190,7 @@ export function SchoolView({
   const isBusy = busyMode !== null;
 
   return (
-    <div className="k-school-wrap">
+    <div className="k-gate-check">
       <div className="k-school-top-controls">
         <div className="k-field">
           <label htmlFor="k-verifying-as">Verifying as</label>
@@ -298,17 +270,6 @@ export function SchoolView({
             >
               {hasPendingForAudience ? 'Verify presentation' : 'Create challenge'}
             </button>
-
-            <button
-              type="button"
-              className="k-btn-outline"
-              disabled={isBusy}
-              onClick={handleNightlyCheck}
-              data-nightly-check
-            >
-              {busyMode === 'nightly' && <Loader2 size={14} className="k-spin" aria-hidden="true" />}
-              <span>Run nightly check now</span>
-            </button>
           </div>
         </section>
       )}
@@ -383,26 +344,8 @@ export function SchoolView({
                 New challenge
               </button>
             )}
-
-            <button
-              type="button"
-              className="k-btn-yellow"
-              disabled={isBusy}
-              onClick={handleNightlyCheck}
-              data-nightly-check
-            >
-              {busyMode === 'nightly' && <Loader2 size={14} className="k-spin" aria-hidden="true" />}
-              <span>Run nightly check now</span>
-            </button>
           </div>
         </section>
-      )}
-
-      {nightlyResult && (
-        <p className="k-school-meta" role="status">
-          Nightly check checked {nightlyResult.checked} stored presentation(s) at{' '}
-          {formatTime(nightlyResult.checked_at)}.
-        </p>
       )}
 
       {schoolDisclosed.length > 0 && (

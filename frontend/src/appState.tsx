@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import type { ChallengeResponse, PresentationResponse } from './api';
 import {
   clearSession,
   loadSession,
@@ -12,17 +11,12 @@ import {
 
 /**
  * App-level state that must survive going through the login screen: who is logged in
- * (kept in sessionStorage so a reload keeps it, and so each tab can be a different person),
- * and the legacy school -> worker challenge/presentation handoff.
+ * (kept in sessionStorage so a reload keeps it, and so each tab can be a different person).
  */
 export interface AppState {
   session: Session | null;
   signIn: (account: DemoAccount) => void;
   signOut: () => void;
-  activeChallenge: ChallengeResponse | null;
-  setActiveChallenge: (c: ChallengeResponse | null) => void;
-  pendingPresentation: PresentationResponse | null;
-  setPendingPresentation: (p: PresentationResponse | null) => void;
 }
 
 const AppStateContext = createContext<AppState | null>(null);
@@ -37,8 +31,6 @@ function browserStore(): KeyValueStore | null {
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => loadSession(browserStore()));
-  const [activeChallenge, setActiveChallenge] = useState<ChallengeResponse | null>(null);
-  const [pendingPresentation, setPendingPresentation] = useState<PresentationResponse | null>(null);
 
   const signIn = useCallback((account: DemoAccount) => {
     const next = toSession(account);
@@ -52,16 +44,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AppState>(
-    () => ({
-      session,
-      signIn,
-      signOut,
-      activeChallenge,
-      setActiveChallenge,
-      pendingPresentation,
-      setPendingPresentation,
-    }),
-    [session, signIn, signOut, activeChallenge, pendingPresentation]
+    () => ({ session, signIn, signOut }),
+    [session, signIn, signOut]
   );
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

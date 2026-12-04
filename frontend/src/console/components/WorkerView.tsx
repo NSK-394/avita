@@ -1,21 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Info,
-  Loader2,
-  Lock,
-  PauseCircle,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, Clock, Info, Loader2, PauseCircle, XCircle } from 'lucide-react';
 import {
   api,
   ApiClientError,
-  type ChallengeResponse,
   type DisclosableField,
-  type PresentationResponse,
   type VerificationRequest,
   type WalletResponse,
 } from '../../api';
@@ -23,28 +12,10 @@ import { buildDisclose, describeClaims, roleLabel, toggleClaim } from '../../cla
 import { POLL_INTERVAL_MS, usePoll } from '../../usePoll';
 import { ConsentPanel } from './ConsentPanel';
 
-export const SCHOOL_AUDIENCES = [
-  { id: 'school:greenfield-public-school', label: 'Greenfield Public School' },
-  { id: 'school:riverside-school', label: 'Riverside School' },
-] as const;
-
-const DISCLOSURE_OPTIONS: ReadonlyArray<{
-  key: DisclosableField;
-  label: string;
-  hint: string;
-}> = [
-  { key: 'role_scope', label: 'Role', hint: 'Work category' },
-  { key: 'age_18_plus', label: 'Over 18', hint: 'Derived without birth date' },
-  { key: 'photo_sha256', label: 'Photo', hint: 'Required at school gate' },
-];
-
 export interface WorkerViewProps {
   /** The worker who is logged in (W-01, W-02 or W-03). */
   workerRef: string;
   refreshEpoch: number;
-  activeChallenge: ChallengeResponse | null;
-  lastPresentation: PresentationResponse | null;
-  onPresented: (res: PresentationResponse) => void;
   onCallsChanged: () => void;
   onAnnounce: (msg: string) => void;
 }
@@ -70,26 +41,14 @@ function shortDid(did?: string | null): string {
 export function WorkerView({
   workerRef,
   refreshEpoch,
-  activeChallenge,
-  lastPresentation,
-  onPresented,
   onCallsChanged,
   onAnnounce,
 }: WorkerViewProps) {
   const [wallet, setWallet] = useState<WalletResponse | null>(null);
   const [requests, setRequests] = useState<VerificationRequest[]>([]);
-  const [audience, setAudience] = useState<string>(SCHOOL_AUDIENCES[0].id);
-  const [discloseMap, setDiscloseMap] = useState<Record<DisclosableField, boolean>>({
-    role_scope: true,
-    age_18_plus: true,
-    photo_sha256: true,
-  });
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [presenting, setPresenting] = useState(false);
-  const [presentError, setPresentError] = useState('');
-  const [justPresented, setJustPresented] = useState(false);
 
   // Consent requests (the inbox)
   const [openId, setOpenId] = useState<number | null>(null);
@@ -137,11 +96,6 @@ export function WorkerView({
   }, [loadAll, refreshEpoch]);
 
   usePoll(() => loadAll(true), POLL_INTERVAL_MS);
-
-  useEffect(() => {
-    setPresentError('');
-    setJustPresented(false);
-  }, [workerRef, audience]);
 
   const cred = wallet?.credential ?? null;
   const status = cred?.status ?? null;
@@ -204,74 +158,13 @@ export function WorkerView({
   const decline = (r: VerificationRequest) =>
     decide(r, () => api.declineRequest(r.request_id, workerRef), `Declined the request from ${r.school_label}.`);
 
-  const checkedFields = useMemo(
-    () =>
-      DISCLOSURE_OPTIONS.filter((o) => discloseMap[o.key]).map((o) => o.key),
-    [discloseMap]
-  );
-
-  const currentWorkerPresentation =
-    lastPresentation &&
-    lastPresentation.worker_ref === workerRef &&
-    lastPresentation.audience === audience
-      ? lastPresentation
-      : null;
-
-  const qrContent = currentWorkerPresentation
-    ? currentWorkerPresentation.presentation
-    : `avita://wallet/${workerRef}`;
-
   const qrMatrix = useMemo(() => {
-    if (!qrContent) return null;
     try {
-      const text = qrContent.length > 400 ? qrContent.slice(0, 400) : qrContent;
-      return QRCode.create(text, { errorCorrectionLevel: 'M' }).modules;
+      return QRCode.create(`avita://wallet/${workerRef}`, { errorCorrectionLevel: 'M' }).modules;
     } catch {
       return null;
     }
-  }, [qrContent]);
-
-  const toggleField = (field: DisclosableField) => {
-    setDiscloseMap((prev) => ({ ...prev, [field]: !prev[field] }));
-  };
-
-  const handlePresent = async () => {
-    if (!wallet || !isCleared || inFlightRef.current) return;
-    inFlightRef.current = true;
-    setPresenting(true);
-    setPresentError('');
-    setJustPresented(false);
-
-    try {
-      const matchingChallenge =
-        activeChallenge && activeChallenge.audience === audience
-          ? activeChallenge.nonce
-          : undefined;
-
-      const res = await api.createPresentation({
-        worker_ref: workerRef,
-        audience,
-        disclose: checkedFields,
-        ...(matchingChallenge ? { nonce: matchingChallenge } : {}),
-      });
-
-      onPresented(res);
-      onCallsChanged();
-      setJustPresented(true);
-      onAnnounce(`Presentation prepared for ${audience}`);
-    } catch (err) {
-      const apiErr =
-        err instanceof ApiClientError
-          ? err
-          : new ApiClientError('server', 'Something went wrong. Nothing was changed.');
-      onCallsChanged();
-      setPresentError(apiErr.userMessage);
-      onAnnounce(apiErr.userMessage);
-    } finally {
-      inFlightRef.current = false;
-      setPresenting(false);
-    }
-  };
+  }, [workerRef]);
 
   if (loading && !wallet) {
     return (
@@ -302,8 +195,6 @@ export function WorkerView({
   const qrSize = qrMatrix?.size ?? 25;
   const qz = 3;
   const vb = qrSize + qz * 2;
-  const audienceLabel =
-    SCHOOL_AUDIENCES.find((a) => a.id === audience)?.label ?? audience;
 
   return (
     <div className="k-worker-wrap" data-worker-status={status ?? 'unissued'} data-worker-ref={workerRef}>
@@ -411,7 +302,7 @@ export function WorkerView({
               </div>
             )}
           </div>
-          <p className="k-qr-caption">Illustrative QR preview — use “Present to school” to create a live presentation.</p>
+          <p className="k-qr-caption">Illustrative QR preview. Schools ask for your clearance through a request below.</p>
         </div>
       </section>
 
@@ -532,115 +423,6 @@ export function WorkerView({
           </div>
         )}
       </section>
-
-      <h2 className="k-section-title k-gate-heading">Present at the gate without a request</h2>
-
-      {/* Selective disclosure card */}
-      <section className="k-share-card" aria-label="What to share">
-        <h3>Choose what to share</h3>
-
-        <div className="k-always-row">
-          <span className="k-chip-locked">
-            <Lock size={13} aria-hidden="true" />
-            <span>Clearance status &amp; expiry (always included)</span>
-          </span>
-        </div>
-
-        <div className="k-disclose-list">
-          {DISCLOSURE_OPTIONS.map((opt) => {
-            const checked = discloseMap[opt.key];
-            return (
-              <label key={opt.key} className={checked ? 'k-disclose-item is-checked' : 'k-disclose-item'}>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleField(opt.key)}
-                  data-disclose={opt.key}
-                />
-                <span className="k-disclose-copy">
-                  <strong>{opt.label}</strong>
-                  <small>{opt.hint}</small>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-
-        <div className="k-share-preview" aria-label="Before presenting summary">
-          <div>
-            <strong>Will share:</strong>{' '}
-            {checkedFields.length > 0 ? checkedFields.join(', ') : 'none of the optional claims'}
-          </div>
-          <div>
-            <strong>Withheld:</strong>{' '}
-            {DISCLOSURE_OPTIONS.filter((o) => !discloseMap[o.key])
-              .map((o) => o.label)
-              .join(', ') || 'None'}
-          </div>
-          <p className="k-share-help">
-            Never stored or shared: birth date, home address, phone number or case history.
-          </p>
-        </div>
-      </section>
-
-      <div className="k-field">
-        <label htmlFor="k-present-audience">School verifier</label>
-        <select
-          id="k-present-audience"
-          className="k-select"
-          value={audience}
-          onChange={(e) => setAudience(e.target.value)}
-        >
-          {SCHOOL_AUDIENCES.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {presentError && (
-        <div className="k-status-bar k-bar-alert" role="alert">
-          <AlertCircle size={16} aria-hidden="true" />
-          <span>{presentError}</span>
-        </div>
-      )}
-
-      <button
-        type="button"
-        className="k-btn-yellow k-btn-full"
-        disabled={!isCleared || presenting}
-        onClick={handlePresent}
-        data-present-submit
-      >
-        {presenting ? (
-          <>
-            <Loader2 size={16} className="k-spin" aria-hidden="true" />
-            <span>Creating presentation…</span>
-          </>
-        ) : (
-          <span>Present to {audienceLabel}</span>
-        )}
-      </button>
-
-      {currentWorkerPresentation && (
-        <div
-          className={justPresented ? 'k-present-success is-fresh' : 'k-present-success'}
-          role="status"
-          data-presentation-ready
-        >
-          <div className="k-present-success-head">
-            <CheckCircle2 size={16} aria-hidden="true" />
-            <span>Presentation ready for {audienceLabel}</span>
-          </div>
-          <p className="k-present-shared-line">
-            <strong>Shared fields:</strong>{' '}
-            {currentWorkerPresentation.disclose.length > 0
-              ? currentWorkerPresentation.disclose.join(', ')
-              : 'Status & expiry only (no optional claims)'}
-          </p>
-        </div>
-      )}
     </div>
   );
 }

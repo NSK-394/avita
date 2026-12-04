@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { loginAs, type AccountId } from './helpers';
+import { loginAs, schoolRequests, schoolVerifies, workerOpensRequest, type AccountId } from './helpers';
 
 const ARTIFACT_DIR = resolve(process.cwd(), 'test-results');
 
@@ -53,54 +53,77 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
     await expect(page.locator('[data-police-worker="W-01"]')).toContainText('ACTIVE');
   });
 
-  test('2. Worker: selective disclosure checkboxes send ONLY checked fields in POST /presentations', async ({ page }) => {
-    await enterConsole(page, 'W-01');
+  test('2. Worker: no gate flow; tick boxes send ONLY ticked claims in POST /requests/{id}/approve; photo withheld = Not currently cleared', async ({ page }) => {
+    // School asks W-02 through a request
+    await enterConsole(page, 'school');
+    await schoolRequests(page, 'W-02');
 
-    // Test combination 1: only photo_sha256 checked
-    await page.locator('[data-disclose="role_scope"]').uncheck();
-    await page.locator('[data-disclose="age_18_plus"]').uncheck();
-    await expect(page.locator('[data-disclose="photo_sha256"]')).toBeChecked();
+    await loginAs(page, 'W-02');
 
-    const [req1] = await Promise.all([
-      page.waitForRequest((r) => r.url().endsWith('/presentations') && r.method() === 'POST'),
-      page.locator('[data-present-submit]').click(),
-    ]);
-    expect(req1.postDataJSON().disclose).toEqual(['photo_sha256']);
-    await expect(page.locator('[data-presentation-ready]')).toBeVisible();
+    // The wallet has no gate flow any more: no present button, no share card, no school selector
+    await expect(page.locator('[data-present-submit]')).toHaveCount(0);
+    await expect(page.locator('[data-disclose]')).toHaveCount(0);
+    await expect(page.locator('#k-present-audience')).toHaveCount(0);
+    const walletText = await page.locator('.k-worker-wrap').innerText();
+    expect(walletText).not.toContain('Present at the gate');
+    expect(walletText).not.toContain('Present to');
+    await expect(page.locator('.k-qr-caption')).toContainText('Schools ask for your clearance through a request below');
 
-    // Test combination 2: role_scope + age_18_plus + photo_sha256
-    await page.locator('[data-disclose="role_scope"]').check();
-    await page.locator('[data-disclose="age_18_plus"]').check();
-
-    const [req2] = await Promise.all([
-      page.waitForRequest((r) => r.url().endsWith('/presentations') && r.method() === 'POST'),
-      page.locator('[data-present-submit]').click(),
-    ]);
-    expect(req2.postDataJSON().disclose).toEqual(['role_scope', 'age_18_plus', 'photo_sha256']);
+    // Untick Photo only: the approve request carries exactly the other two
+    await workerOpensRequest(page);
+    await page.locator('[data-consent-claim="photo_sha256"]').uncheck();
+    await expect(page.locator('[data-consent-claim="role_scope"]')).toBeChecked();
+    await expect(page.locator('[data-consent-claim="age_18_plus"]')).toBeChecked();
 
     // Capture Worker screenshots at 390x844 and 1440x900
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: resolve(ARTIFACT_DIR, 'worker-390x844.png'), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: resolve(ARTIFACT_DIR, 'worker-1440x900.png'), fullPage: true });
+
+    const [approveReq] = await Promise.all([
+      page.waitForRequest((r) => /\/requests\/\d+\/approve$/.test(r.url()) && r.method() === 'POST'),
+      page.locator('[data-consent-approve]').click(),
+    ]);
+    expect(approveReq.postDataJSON()).toEqual({
+      worker_ref: 'W-02',
+      disclose: ['role_scope', 'age_18_plus'],
+    });
+    await expect(page.locator('[data-worker-notice]')).toContainText('Approved');
+
+    // School: the school requires the photo, so the check does not clear, and gives no reason
+    await loginAs(page, 'school');
+    await schoolVerifies(page, 'W-02');
+    await expect(page.locator('[data-request-banner="not_cleared"]')).toHaveText('Not currently cleared');
+    await expect(page.locator('[data-request-banner="cleared"]')).toHaveCount(0);
+    await expect(page.locator('[data-request-shared]')).toContainText('Nothing was kept');
   });
 
-  test('3. School: challenge + verify shows CLEARED and disclosed fields; suspended shows NOT CURRENTLY CLEARED with no reason', async ({ page }) => {
+  test('3. School: request + verify shows Cleared and disclosed fields; suspended shows Not currently cleared with no reason', async ({ page }) => {
     await enterConsole(page, 'school');
 
-    // Create challenge -> log in as the worker -> Present -> log in as the school -> Verify
-    await page.locator('[data-gate-check] [data-school-verify]').click();
-    await expect(page.locator('[data-gate-check] .k-school-empty-card')).toContainText('Challenge active');
+    // No gate check on the school screen any more
+    await expect(page.locator('[data-gate-check]')).toHaveCount(0);
+    await expect(page.locator('[data-school-verify]')).toHaveCount(0);
+    await expect(page.locator('[data-school-challenge]')).toHaveCount(0);
+
+    // Request -> log in as the worker -> Approve with everything ticked -> log in as the school -> Verify
+    await schoolRequests(page, 'W-01');
 
     await loginAs(page, 'W-01');
-    await page.locator('[data-present-submit]').click();
-    await expect(page.locator('[data-presentation-ready]')).toBeVisible();
+    await workerOpensRequest(page);
+    const [approveReq] = await Promise.all([
+      page.waitForRequest((r) => /\/requests\/\d+\/approve$/.test(r.url()) && r.method() === 'POST'),
+      page.locator('[data-consent-approve]').click(),
+    ]);
+    expect(approveReq.postDataJSON().disclose).toEqual(['role_scope', 'age_18_plus', 'photo_sha256']);
+    await expect(page.locator('[data-worker-notice]')).toContainText('Approved');
 
     await loginAs(page, 'school');
-    await page.locator('[data-gate-check] [data-school-verify]').click();
+    await schoolVerifies(page, 'W-01');
 
-    await expect(page.locator('[data-school-banner="cleared"]')).toContainText('CLEARED');
-    await expect(page.locator('[data-gate-check] [aria-label="What was shared"]')).toContainText('Over 18');
+    await expect(page.locator('[data-request-banner="cleared"]')).toHaveText('Cleared');
+    await expect(page.locator('[data-request-shared]')).toContainText('Over 18');
 
     // Capture School CLEARED screenshots at 390x844 and 1440x900
     await page.setViewportSize({ width: 390, height: 844 });
@@ -175,7 +198,7 @@ test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
     await page.route('http://localhost:8000/**', (route) => route.abort('connectionrefused'));
     await page.locator('[data-nightly-check]').click();
     await expect(page.locator('.k-school-error-card')).toContainText('Backend not reachable');
-    await expect(page.locator('[data-school-banner="not_cleared"]')).toHaveCount(0);
+    await expect(page.locator('[data-request-banner="not_cleared"]')).toHaveCount(0);
   });
 
   test('7. Revoke + 409 CONFLICT refusal on reinstate after revoke', async ({ page }) => {

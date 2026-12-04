@@ -58,8 +58,7 @@ export function ConsoleShell() {
 
 function ConsoleFrame({ session, segment }: { session: Session; segment: string }) {
   const navigate = useNavigate();
-  const { signOut, activeChallenge, setActiveChallenge, pendingPresentation, setPendingPresentation } =
-    useAppState();
+  const { signOut } = useAppState();
 
   const [sethuMode, setSethuMode] = useState<SethuMode | 'offline'>('mock');
   const [calls, setCalls] = useState<SethuCallEntry[]>([]);
@@ -112,8 +111,6 @@ function ConsoleFrame({ session, segment }: { session: Session; segment: string 
     setClearingCalls(true);
     try {
       await api.resetDemo();
-      setActiveChallenge(null);
-      setPendingPresentation(null);
       setConfirmReset(false);
       await refreshHealthAndCalls();
       setRefreshEpoch((n) => n + 1);
@@ -225,12 +222,6 @@ function ConsoleFrame({ session, segment }: { session: Session; segment: string 
             <WorkerView
               workerRef={session.ref}
               refreshEpoch={refreshEpoch}
-              activeChallenge={activeChallenge}
-              lastPresentation={pendingPresentation}
-              onPresented={(res) => {
-                setPendingPresentation(res);
-                setActiveChallenge(null);
-              }}
               onCallsChanged={refreshCalls}
               onAnnounce={announce}
             />
@@ -238,10 +229,6 @@ function ConsoleFrame({ session, segment }: { session: Session; segment: string 
           {activeTab === 'school' && (
             <SchoolView
               refreshEpoch={refreshEpoch}
-              activeChallenge={activeChallenge}
-              pendingPresentation={pendingPresentation}
-              onChallengeCreated={(ch) => setActiveChallenge(ch)}
-              onPresentationVerified={() => setPendingPresentation(null)}
               onCallsChanged={refreshCalls}
               onAnnounce={announce}
             />

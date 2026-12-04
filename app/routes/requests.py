@@ -1,15 +1,15 @@
 """Consent requests: a school asks to see a worker's clearance, the worker decides what to show.
 
 Sethu has no verifier-initiated request API, so a request is an Avita object (see service.py).
-Also the worker's wallet view.
+Also the worker's wallet view and the police's issue-after-PCC.
 """
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
 from app.routes.flow import Disclosable
-from app.service import DEFAULT_REQUESTED
+from app.service import DEFAULT_REQUESTED, AppError
 
 router = APIRouter()
 
@@ -33,6 +33,18 @@ class DeclineBody(BaseModel):
 
 class SchoolVerifyBody(BaseModel):
     school_id: str = Field(min_length=1, max_length=64)
+
+
+class PccIssueBody(BaseModel):
+    worker_ref: str
+    pcc_reference: str = Field(min_length=1, max_length=64)
+    schema_version: Literal["v1", "v2"] = "v2"
+
+
+def require_police(x_avita_role: Annotated[str | None, Header()] = None) -> None:
+    """Demo-level role gate, not authentication: anyone can send this header. Runs before the body is read."""
+    if (x_avita_role or "").strip().lower() != "police":
+        raise AppError(403, "NOT_POLICE", "this action is for the police unit: send the X-Avita-Role: police header")
 
 
 @router.post("/requests", status_code=201, tags=["school"])
@@ -64,3 +76,9 @@ def verify_request(request_id: int, body: SchoolVerifyBody, request: Request) ->
 @router.get("/wallet/{worker_ref}", tags=["worker"])
 def wallet(worker_ref: str, request: Request) -> dict:
     return request.app.state.avita.wallet(worker_ref)
+
+
+@router.post("/credentials/issue-after-pcc", status_code=201, tags=["police"], dependencies=[Depends(require_police)])
+def issue_after_pcc(body: PccIssueBody, request: Request) -> dict:
+    """A revoked worker with a (synthetic) PCC gets a NEW credential; the revoked one stays revoked."""
+    return request.app.state.avita.issue_after_pcc(body.worker_ref, body.pcc_reference, body.schema_version)

@@ -44,3 +44,6 @@
 - No new clearance for a worker who holds a revoked credential (409 CONVICTED), and `/reset` cannot lift it; to rehearse in mock mode, restart the server.
 - A POST whose Origin header is not in AVITA_CORS_ORIGINS gets 403 ORIGIN_NOT_ALLOWED; this is the only caller check until the operator-token decision.
 - One SQLite file per SETHU_MODE (`avita-mock.db`, `avita-live.db`); a database refuses to run in the other mode.
+
+## 2026-12-03 20:48
+- Issuing is refused with 409 SUSPENDED while the worker holds a suspended credential; reinstate first.

@@ -12,6 +12,7 @@ import {
   ApiClientError,
   type ApiCase,
   type ApiWorker,
+  pccReferenceFor,
   type CredentialStatus,
   type StatusAction,
 } from '../../api';
@@ -156,6 +157,12 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
     });
   };
 
+  const handleIssueAfterPcc = (workerRef: string) =>
+    runAction(`pcc-${workerRef}`, async () => {
+      const res = await api.issueAfterPcc(workerRef, pccReferenceFor(workerRef));
+      return `Issued a new clearance for ${workerRef} after ${res.pcc_reference}. The old credential stays revoked.`;
+    });
+
   const handleApproveCase = (caseId: string) =>
     runAction(`approve-${caseId}`, async () => {
       const res = await api.approveCase(caseId);
@@ -287,6 +294,12 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
                           ? `Valid until ${formatShortDate(w.credential.valid_until)} · ${w.credential.schema_id}`
                           : 'No credential issued yet'}
                       </div>
+                      {st === 'revoked' && (
+                        <div className="k-police-meta" data-pcc-note={w.worker_ref}>
+                          A new credential — revoke is permanent, so the old one stays revoked.{' '}
+                          <span className="font-mono">{pccReferenceFor(w.worker_ref)}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="k-police-controls">
@@ -341,6 +354,21 @@ export function PoliceView({ refreshEpoch, onCallsChanged, onAnnounce }: PoliceV
                         >
                           <span>Revoke</span>
                         </button>
+
+                        {st === 'revoked' && (
+                          <button
+                            type="button"
+                            className="k-btn-yellow k-btn-sm"
+                            disabled={anyBusy}
+                            onClick={() => handleIssueAfterPcc(w.worker_ref)}
+                            data-police-issue-pcc={w.worker_ref}
+                          >
+                            {busyKey === `pcc-${w.worker_ref}` && (
+                              <Loader2 size={13} className="k-spin" aria-hidden="true" />
+                            )}
+                            <span>Issue after PCC</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>

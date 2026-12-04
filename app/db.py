@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # App database: the only place personal data lives (never sent to Sethu).
 SCHEMA = """
@@ -71,6 +71,36 @@ CREATE TABLE IF NOT EXISTS verifications (
     result     TEXT NOT NULL,
     reasons    TEXT NOT NULL,
     disclosed  TEXT NOT NULL
+);
+-- A school's request to see a worker's clearance. App-level only: Sethu has no verifier-initiated
+-- request API, so the school's single-use challenge (nonce + audience) is the request token.
+-- `nonce` and `presentation` never leave the server; the API shows only status and the result.
+CREATE TABLE IF NOT EXISTS verification_requests (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    school_id        TEXT NOT NULL,
+    audience         TEXT NOT NULL,
+    worker_ref       TEXT NOT NULL REFERENCES workers(worker_ref),
+    requested_claims TEXT NOT NULL,
+    nonce            TEXT NOT NULL,
+    status           TEXT NOT NULL,
+    disclose         TEXT,
+    presentation     TEXT,
+    result           TEXT,
+    disclosed        TEXT,
+    valid_until      TEXT,
+    created_at       TEXT NOT NULL,
+    decided_at       TEXT,
+    verified_at      TEXT
+);
+-- Revoked clearances lifted by a (synthetic) police clearance certificate. Credential history:
+-- /reset keeps it. The PCC reference lives here only, never on Sethu.
+CREATE TABLE IF NOT EXISTS pcc_reissues (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    worker_ref            TEXT NOT NULL REFERENCES workers(worker_ref),
+    pcc_reference         TEXT NOT NULL,
+    covers_credential_ids TEXT NOT NULL,
+    new_credential_id     TEXT NOT NULL,
+    issued_at             TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sethu_calls (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

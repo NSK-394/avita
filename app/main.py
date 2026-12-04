@@ -18,7 +18,7 @@ from app.chain.factory import make_sethu
 from app.chain.mock import utc_now
 from app.config import Settings, load_settings
 from app.db import claim_mode, init_db
-from app.routes import demo, flow, health, workers
+from app.routes import demo, flow, health, requests, workers
 from app.seed import seed
 from app.service import Avita
 
@@ -41,7 +41,7 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], datetime
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Avita-Role"],
     )
     allowed = frozenset(settings.cors_origins)
 
@@ -56,6 +56,6 @@ def create_app(settings: Settings | None = None, *, clock: Callable[[], datetime
         return await call_next(request)
 
     errors.install(app)
-    for module in (health, workers, flow, demo):
+    for module in (health, workers, flow, requests, demo):
         app.include_router(module.router)
     return app

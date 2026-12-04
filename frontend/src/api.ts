@@ -156,6 +156,50 @@ export interface ResetResponse {
   kept: string[];
 }
 
+// ---- Consent requests (docs/api.md "Consent requests") ----
+
+export type RequestStatus = 'pending' | 'approved' | 'declined' | 'verified' | 'rejected';
+
+export interface VerificationRequest {
+  request_id: number;
+  school_id: string;
+  school_label: string;
+  audience: string;
+  worker_ref: string;
+  requested_claims: DisclosableField[];
+  status: RequestStatus;
+  disclose: DisclosableField[] | null;
+  result: 'cleared' | 'not_cleared' | null;
+  disclosed: Record<string, unknown> | null;
+  valid_until: string | null;
+  created_at: string;
+  decided_at: string | null;
+  verified_at: string | null;
+}
+
+/** GET /requests takes exactly one of the two. */
+export type RequestQuery = { worker: string } | { school: string };
+
+export interface WalletResponse {
+  worker_ref: string;
+  role_scope: string;
+  credential: WorkerCredential | null;
+}
+
+export interface IssueAfterPccResponse {
+  worker_ref: string;
+  credential: WorkerCredential;
+  pcc_reference: string;
+}
+
+/** Demo-level role gate for police-only endpoints. Not authentication: anyone can send it. */
+export const POLICE_ROLE_HEADER = { 'X-Avita-Role': 'police' } as const;
+
+/** Synthetic police clearance certificate reference; kept in the app DB only, never sent to Sethu. */
+export function pccReferenceFor(workerRef: string): string {
+  return `SIM-PCC-${workerRef}/2026`;
+}
+
 export type ApiErrorKind =
   | 'refusal'
   | 'timeout'
@@ -186,7 +230,38 @@ interface BackendErrorEnvelope {
   };
 }
 
-export function normalizeApiError(err: unknown): ApiClientError {
+/**
+ * Short plain-language sentences for the consent-request codes. Codes that already
+ * pass the backend's own message through (FLAG_ONLY, CONFLICT, CONVICTED, ...) are
+ * deliberately not listed, so the police screen keeps its exact refusals.
+ */
+export const FRIENDLY_MESSAGES: Readonly<Record<string, string>> = {
+  REQUEST_OPEN: 'This school already has an open request for that worker.',
+  REQUEST_NOT_PENDING: 'That request was already answered.',
+  REQUEST_NOT_APPROVED: 'That request is not approved, or was already checked.',
+  NOT_REVOKED: 'Only a revoked clearance can be re-issued after a PCC.',
+  NOT_POLICE: 'Only the police unit can do that.',
+  NOT_REQUEST_WORKER: 'That request is for a different worker.',
+  NOT_REQUEST_SCHOOL: 'That request was made by a different school.',
+  REQUEST_NOT_FOUND: 'That request no longer exists.',
+  SCHOOL_NOT_FOUND: 'That school is not known.',
+  WORKER_NOT_FOUND: 'That worker is not known.',
+  ORIGIN_NOT_ALLOWED: 'This page is not allowed to call the backend.',
+  VALIDATION_FAILED: 'That choice was not accepted. Check it and try again.',
+};
+
+/** Worker-side wording for an approval the backend refuses (the request stays pending). */
+export const APPROVE_MESSAGES: Readonly<Record<string, string>> = {
+  NO_CREDENTIAL: 'You have no clearance yet, so there is nothing to share.',
+  SUSPENDED: 'Your clearance is suspended, so you cannot share it right now.',
+  REVOKED: 'Your clearance was revoked, so you cannot share it.',
+  EXPIRED: 'Your clearance has expired, so you cannot share it.',
+};
+
+export function normalizeApiError(
+  err: unknown,
+  overrides?: Readonly<Record<string, string>>
+): ApiClientError {
   if (err instanceof ApiClientError) return err;
 
   const ax = err as AxiosError<BackendErrorEnvelope>;
@@ -205,6 +280,11 @@ export function normalizeApiError(err: unknown): ApiClientError {
   const envelope = ax.response.data?.error;
   const code = envelope?.code;
   const message = envelope?.message;
+
+  if (status >= 400 && status < 500 && code) {
+    const friendly = overrides?.[code] ?? FRIENDLY_MESSAGES[code];
+    if (friendly) return new ApiClientError('refusal', friendly, code);
+  }
 
   if (status === 409) {
     return new ApiClientError(
@@ -232,12 +312,15 @@ export function normalizeApiError(err: unknown): ApiClientError {
   return new ApiClientError('server', 'Something went wrong. Nothing was changed.', code);
 }
 
-async function call<T>(fn: () => Promise<{ data: T }>): Promise<T> {
+async function call<T>(
+  fn: () => Promise<{ data: T }>,
+  overrides?: Readonly<Record<string, string>>
+): Promise<T> {
   try {
     const res = await fn();
     return res.data;
   } catch (err) {
-    throw normalizeApiError(err);
+    throw normalizeApiError(err, overrides);
   }
 }
 
@@ -297,4 +380,57 @@ export const api = {
     call(() => http.get<SethuCallEntry[]>('/calls', { params: { limit } })),
 
   resetDemo: (): Promise<ResetResponse> => call(() => http.post<ResetResponse>('/reset')),
+
+  // ---- Consent requests ----
+
+  /** School asks about a worker. Default claims: all three the worker may choose. */
+  createRequest: (body: {
+    school_id: string;
+    worker_ref: string;
+    requested_claims?: DisclosableField[];
+  }): Promise<VerificationRequest> =>
+    call(() => http.post<VerificationRequest>('/requests', body)),
+
+  /** worker= is the worker's inbox (pending first); school= is that school's list (newest first). */
+  listRequests: (query: RequestQuery): Promise<VerificationRequest[]> =>
+    call(() => http.get<VerificationRequest[]>('/requests', { params: query })),
+
+  /** The worker decides what to show. A suspended/revoked/expired worker is refused and the request stays pending. */
+  approveRequest: (
+    requestId: number,
+    body: { worker_ref: string; disclose: DisclosableField[] }
+  ): Promise<VerificationRequest> =>
+    call(
+      () => http.post<VerificationRequest>(`/requests/${requestId}/approve`, body),
+      APPROVE_MESSAGES
+    ),
+
+  declineRequest: (requestId: number, workerRef: string): Promise<VerificationRequest> =>
+    call(() =>
+      http.post<VerificationRequest>(`/requests/${requestId}/decline`, { worker_ref: workerRef })
+    ),
+
+  /** The school checks. Answers cleared or not_cleared, never a reason. */
+  verifyRequest: (requestId: number, schoolId: string): Promise<VerificationRequest> =>
+    call(() =>
+      http.post<VerificationRequest>(`/requests/${requestId}/verify`, { school_id: schoolId })
+    ),
+
+  /** What the worker's app shows. No display name. */
+  getWallet: (workerRef: string): Promise<WalletResponse> =>
+    call(() => http.get<WalletResponse>(`/wallet/${encodeURIComponent(workerRef)}`)),
+
+  /** Police only (demo role header): a revoked worker gets a NEW credential; the old one stays revoked. */
+  issueAfterPcc: (
+    workerRef: string,
+    pccReference: string = pccReferenceFor(workerRef),
+    schemaVersion: 'v1' | 'v2' = 'v2'
+  ): Promise<IssueAfterPccResponse> =>
+    call(() =>
+      http.post<IssueAfterPccResponse>(
+        '/credentials/issue-after-pcc',
+        { worker_ref: workerRef, pcc_reference: pccReference, schema_version: schemaVersion },
+        { headers: POLICE_ROLE_HEADER }
+      )
+    ),
 };

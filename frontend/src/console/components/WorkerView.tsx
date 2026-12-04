@@ -13,11 +13,15 @@ import {
 import {
   api,
   ApiClientError,
-  type ApiWorker,
   type ChallengeResponse,
   type DisclosableField,
   type PresentationResponse,
+  type VerificationRequest,
+  type WalletResponse,
 } from '../../api';
+import { buildDisclose, describeClaims, roleLabel, toggleClaim } from '../../claims';
+import { POLL_INTERVAL_MS, usePoll } from '../../usePoll';
+import { ConsentPanel } from './ConsentPanel';
 
 export const SCHOOL_AUDIENCES = [
   { id: 'school:greenfield-public-school', label: 'Greenfield Public School' },
@@ -35,6 +39,8 @@ const DISCLOSURE_OPTIONS: ReadonlyArray<{
 ];
 
 export interface WorkerViewProps {
+  /** The worker who is logged in (W-01, W-02 or W-03). */
+  workerRef: string;
   refreshEpoch: number;
   activeChallenge: ChallengeResponse | null;
   lastPresentation: PresentationResponse | null;
@@ -62,6 +68,7 @@ function shortDid(did?: string | null): string {
 }
 
 export function WorkerView({
+  workerRef,
   refreshEpoch,
   activeChallenge,
   lastPresentation,
@@ -69,8 +76,8 @@ export function WorkerView({
   onCallsChanged,
   onAnnounce,
 }: WorkerViewProps) {
-  const [workers, setWorkers] = useState<ApiWorker[]>([]);
-  const [selectedRef, setSelectedRef] = useState<string>('W-01');
+  const [wallet, setWallet] = useState<WalletResponse | null>(null);
+  const [requests, setRequests] = useState<VerificationRequest[]>([]);
   const [audience, setAudience] = useState<string>(SCHOOL_AUDIENCES[0].id);
   const [discloseMap, setDiscloseMap] = useState<Record<DisclosableField, boolean>>({
     role_scope: true,
@@ -84,38 +91,118 @@ export function WorkerView({
   const [presentError, setPresentError] = useState('');
   const [justPresented, setJustPresented] = useState(false);
 
-  const inFlightRef = useRef(false);
+  // Consent requests (the inbox)
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [selection, setSelection] = useState<Record<number, DisclosableField[]>>({});
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [consentError, setConsentError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  const loadWorkers = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const list = await api.listWorkers();
-      setWorkers(list);
-      if (list.length > 0 && !list.some((w) => w.worker_ref === selectedRef)) {
-        setSelectedRef(list[0].worker_ref);
+  const inFlightRef = useRef(false);
+  const loadSeq = useRef(0);
+
+  /** Own clearance and inbox. Only the newest response is applied; a quiet refresh keeps what is shown on error. */
+  const loadAll = useCallback(
+    async (quiet = false) => {
+      const seq = ++loadSeq.current;
+      if (!quiet) {
+        setLoading(true);
+        setLoadError('');
       }
-    } catch (err) {
-      const e = err as ApiClientError;
-      setLoadError(e.userMessage || 'Backend not reachable');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedRef]);
+      try {
+        const [w, list] = await Promise.all([
+          api.getWallet(workerRef),
+          api.listRequests({ worker: workerRef }),
+        ]);
+        if (seq !== loadSeq.current) return;
+        setWallet(w);
+        setRequests(list);
+        setLoadError('');
+      } catch (err) {
+        if (seq !== loadSeq.current || quiet) return;
+        const e = err as ApiClientError;
+        setLoadError(e.userMessage || 'Backend not reachable');
+      } finally {
+        if (seq === loadSeq.current) setLoading(false);
+      }
+    },
+    [workerRef]
+  );
 
   useEffect(() => {
-    loadWorkers();
-  }, [loadWorkers, refreshEpoch]);
+    setOpenId(null);
+    setNotice('');
+    setConsentError('');
+    loadAll();
+  }, [loadAll, refreshEpoch]);
+
+  usePoll(() => loadAll(true), POLL_INTERVAL_MS);
 
   useEffect(() => {
     setPresentError('');
     setJustPresented(false);
-  }, [selectedRef, audience]);
+  }, [workerRef, audience]);
 
-  const worker = workers.find((w) => w.worker_ref === selectedRef) ?? workers[0] ?? null;
-  const cred = worker?.credential ?? null;
+  const cred = wallet?.credential ?? null;
   const status = cred?.status ?? null;
   const isCleared = status === 'active';
+
+  const pending = requests.filter((r) => r.status === 'pending');
+  const earlier = requests.filter((r) => r.status !== 'pending').slice(0, 5);
+  const openRequest = pending.find((r) => r.request_id === openId) ?? null;
+
+  const selectedFor = (r: VerificationRequest): DisclosableField[] =>
+    selection[r.request_id] ?? r.requested_claims;
+
+  const toggleFor = (r: VerificationRequest, claim: DisclosableField) =>
+    setSelection((prev) => ({
+      ...prev,
+      [r.request_id]: toggleClaim(prev[r.request_id] ?? r.requested_claims, claim),
+    }));
+
+  const decide = async (
+    r: VerificationRequest,
+    act: () => Promise<unknown>,
+    doneText: string
+  ) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setBusyId(r.request_id);
+    setConsentError('');
+    setNotice('');
+    try {
+      await act();
+      setOpenId(null);
+      setNotice(doneText);
+      await loadAll(true);
+      onCallsChanged();
+      onAnnounce(doneText);
+    } catch (err) {
+      const apiErr =
+        err instanceof ApiClientError
+          ? err
+          : new ApiClientError('unreachable', 'Backend not reachable');
+      setConsentError(apiErr.userMessage);
+      await loadAll(true);
+      onCallsChanged();
+      onAnnounce(apiErr.userMessage);
+    } finally {
+      inFlightRef.current = false;
+      setBusyId(null);
+    }
+  };
+
+  const approve = (r: VerificationRequest) => {
+    const disclose = buildDisclose(r.requested_claims, selectedFor(r));
+    return decide(
+      r,
+      () => api.approveRequest(r.request_id, { worker_ref: workerRef, disclose }),
+      `Approved for ${r.school_label}. Shared: ${describeClaims(disclose)}.`
+    );
+  };
+
+  const decline = (r: VerificationRequest) =>
+    decide(r, () => api.declineRequest(r.request_id, workerRef), `Declined the request from ${r.school_label}.`);
 
   const checkedFields = useMemo(
     () =>
@@ -125,16 +212,14 @@ export function WorkerView({
 
   const currentWorkerPresentation =
     lastPresentation &&
-    lastPresentation.worker_ref === worker?.worker_ref &&
+    lastPresentation.worker_ref === workerRef &&
     lastPresentation.audience === audience
       ? lastPresentation
       : null;
 
   const qrContent = currentWorkerPresentation
     ? currentWorkerPresentation.presentation
-    : worker
-      ? `avita://wallet/${worker.worker_ref}`
-      : '';
+    : `avita://wallet/${workerRef}`;
 
   const qrMatrix = useMemo(() => {
     if (!qrContent) return null;
@@ -151,7 +236,7 @@ export function WorkerView({
   };
 
   const handlePresent = async () => {
-    if (!worker || !isCleared || inFlightRef.current) return;
+    if (!wallet || !isCleared || inFlightRef.current) return;
     inFlightRef.current = true;
     setPresenting(true);
     setPresentError('');
@@ -164,7 +249,7 @@ export function WorkerView({
           : undefined;
 
       const res = await api.createPresentation({
-        worker_ref: worker.worker_ref,
+        worker_ref: workerRef,
         audience,
         disclose: checkedFields,
         ...(matchingChallenge ? { nonce: matchingChallenge } : {}),
@@ -188,7 +273,7 @@ export function WorkerView({
     }
   };
 
-  if (loading && workers.length === 0) {
+  if (loading && !wallet) {
     return (
       <div className="k-worker-wrap">
         <div className="k-school-empty-card">
@@ -204,7 +289,7 @@ export function WorkerView({
       <div className="k-worker-wrap">
         <div className="k-school-error-card" role="alert">
           <h2>{loadError}</h2>
-          <button type="button" className="k-btn-yellow" onClick={loadWorkers}>
+          <button type="button" className="k-btn-yellow" onClick={() => loadAll()}>
             Try again
           </button>
         </div>
@@ -212,7 +297,7 @@ export function WorkerView({
     );
   }
 
-  if (!worker) return null;
+  if (!wallet) return null;
 
   const qrSize = qrMatrix?.size ?? 25;
   const qz = 3;
@@ -221,28 +306,15 @@ export function WorkerView({
     SCHOOL_AUDIENCES.find((a) => a.id === audience)?.label ?? audience;
 
   return (
-    <div className="k-worker-wrap" data-worker-status={status ?? 'unissued'}>
-      <div className="k-field">
-        <label htmlFor="k-acting-as">Acting as</label>
-        <select
-          id="k-acting-as"
-          className="k-select"
-          value={worker.worker_ref}
-          onChange={(e) => setSelectedRef(e.target.value)}
-        >
-          {workers.map((w) => (
-            <option key={w.worker_ref} value={w.worker_ref}>
-              {w.display_name} ({w.worker_ref}) · {w.role_scope}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="k-worker-wrap" data-worker-status={status ?? 'unissued'} data-worker-ref={workerRef}>
 
       {/* Black Digital ID Card (16px rounded) */}
       <section className="k-cred-card" aria-label="Worker clearance credential">
         <div className="k-cred-top-line">
           <p className="k-cred-kicker">Cleared for child-facing work</p>
-          <span className="k-cred-ref font-mono">{worker.worker_ref}</span>
+          <span className="k-cred-ref font-mono">
+            {workerRef} · {roleLabel(wallet.role_scope)}
+          </span>
         </div>
 
         <div className="k-cred-status-row">
@@ -310,7 +382,7 @@ export function WorkerView({
                 role="img"
                 aria-label={
                   isCleared
-                    ? `Presentation QR for ${worker.display_name}`
+                    ? `Presentation QR for ${workerRef}`
                     : 'Credential not valid for presentation'
                 }
                 shapeRendering="crispEdges"
@@ -376,6 +448,92 @@ export function WorkerView({
           <span>Expired on {formatIstDate(cred?.valid_until)}</span>
         </div>
       )}
+
+      {/* Requests from schools: the worker decides what to show */}
+      <section className="k-share-card k-inbox" aria-label="Requests from schools" data-worker-inbox>
+        <h3>
+          Requests from schools
+          {pending.length > 0 && (
+            <span className="k-count-pill" data-inbox-count>
+              {pending.length}
+            </span>
+          )}
+        </h3>
+
+        {notice && (
+          <div className="k-status-bar k-bar-neutral" role="status" data-worker-notice>
+            <CheckCircle2 size={16} aria-hidden="true" />
+            <span>{notice}</span>
+          </div>
+        )}
+
+        {pending.length === 0 ? (
+          <p className="k-share-help" data-inbox-empty>
+            No requests right now. A school asks here when it needs to check your clearance.
+          </p>
+        ) : (
+          <ul className="k-inbox-list">
+            {pending.map((r) => {
+              const isOpen = r.request_id === openId;
+              return (
+                <li key={r.request_id} className="k-inbox-item" data-inbox-request={r.request_id} data-request-school={r.school_id}>
+                  <div className="k-inbox-row">
+                    <div className="k-inbox-copy">
+                      <strong>{r.school_label}</strong>
+                      <small>asks to see: {describeClaims(r.requested_claims)}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className={isOpen ? 'k-btn-outline k-btn-sm' : 'k-btn-yellow k-btn-sm'}
+                      aria-expanded={isOpen}
+                      onClick={() => {
+                        setOpenId(isOpen ? null : r.request_id);
+                        setConsentError('');
+                      }}
+                      data-request-open={r.request_id}
+                    >
+                      {isOpen ? 'Close' : 'Review'}
+                    </button>
+                  </div>
+                  {isOpen && openRequest && (
+                    <ConsentPanel
+                      request={openRequest}
+                      schemaId={cred?.schema_id}
+                      credentialStatus={status}
+                      selected={selectedFor(openRequest)}
+                      onToggle={(claim) => toggleFor(openRequest, claim)}
+                      onApprove={() => approve(openRequest)}
+                      onDecline={() => decline(openRequest)}
+                      busy={busyId === openRequest.request_id}
+                      error={consentError}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {earlier.length > 0 && (
+          <div className="k-inbox-earlier" data-inbox-earlier>
+            <h4>Earlier requests</h4>
+            <ul className="k-inbox-list">
+              {earlier.map((r) => (
+                <li key={r.request_id} className="k-inbox-past" data-past-request={r.request_id}>
+                  <strong>{r.school_label}</strong>
+                  <small>
+                    {r.status === 'declined'
+                      ? 'You declined'
+                      : `You approved: ${describeClaims(r.disclose ?? [])}`}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <h2 className="k-section-title k-gate-heading">Present at the gate without a request</h2>
 
       {/* Selective disclosure card */}
       <section className="k-share-card" aria-label="What to share">

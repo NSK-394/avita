@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import { RotateCcw } from 'lucide-react';
-import {
-  api,
-  type ChallengeResponse,
-  type PresentationResponse,
-  type SethuCallEntry,
-  type SethuMode,
-} from '../api';
+import { LogOut, RotateCcw } from 'lucide-react';
+import { api, type SethuCallEntry, type SethuMode } from '../api';
+import { useAppState } from '../appState';
+import { findAccount, guardRoute, type Session } from '../session';
 import { SethuLogPanel } from './components/SethuLogPanel';
 import { WorkerView } from './components/WorkerView';
 import { SchoolView } from './components/SchoolView';
@@ -31,16 +27,39 @@ const TAB_TO_ROUTE: Record<ConsoleTab, string> = {
   attack: 'attack',
 };
 
-const TABS: readonly { id: ConsoleTab; label: string }[] = [
-  { id: 'police', label: 'Police' },
-  { id: 'worker', label: 'Worker' },
-  { id: 'school', label: 'School' },
-  { id: 'attack', label: 'Attack demo' },
-];
+const TAB_LABELS: Record<ConsoleTab, string> = {
+  police: 'Police',
+  worker: 'Worker',
+  school: 'School',
+  attack: 'Attack demo',
+};
 
+const OWN_TAB: Record<Session['role'], ConsoleTab> = {
+  police: 'police',
+  worker: 'worker',
+  school: 'school',
+};
+
+/**
+ * Route guard: no session goes to the login screen, and a role asking for another role's
+ * screen is sent back to its own. Only a screen the role may open mounts the frame.
+ */
 export function ConsoleShell() {
-  const { role = '' } = useParams();
+  const { role: segment = '' } = useParams();
+  const { session } = useAppState();
+
+  const decision = guardRoute(session, segment);
+  if (!session || !decision.allowed) {
+    const to = decision.allowed ? '/login' : decision.redirectTo;
+    return <Navigate to={to} replace />;
+  }
+  return <ConsoleFrame session={session} segment={segment} />;
+}
+
+function ConsoleFrame({ session, segment }: { session: Session; segment: string }) {
   const navigate = useNavigate();
+  const { signOut, activeChallenge, setActiveChallenge, pendingPresentation, setPendingPresentation } =
+    useAppState();
 
   const [sethuMode, setSethuMode] = useState<SethuMode | 'offline'>('mock');
   const [calls, setCalls] = useState<SethuCallEntry[]>([]);
@@ -48,10 +67,6 @@ export function ConsoleShell() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [refreshEpoch, setRefreshEpoch] = useState(0);
   const [announcement, setAnnouncement] = useState('');
-
-  // Shared QR / presentation handoff state between Worker and School
-  const [activeChallenge, setActiveChallenge] = useState<ChallengeResponse | null>(null);
-  const [pendingPresentation, setPendingPresentation] = useState<PresentationResponse | null>(null);
 
   const resetInFlightRef = useRef(false);
 
@@ -83,10 +98,9 @@ export function ConsoleShell() {
     window.requestAnimationFrame(() => setAnnouncement(msg));
   }, []);
 
-  const activeTab = ROUTE_TO_TAB[role];
-  if (!activeTab) {
-    return <Navigate to="/police/dashboard" replace />;
-  }
+  const activeTab = ROUTE_TO_TAB[segment];
+  const tabs: ConsoleTab[] = [OWN_TAB[session.role], 'attack'];
+  const account = findAccount(session);
 
   const handleSelectTab = (tab: ConsoleTab) => {
     navigate(`/${TAB_TO_ROUTE[tab]}/dashboard`);
@@ -123,19 +137,19 @@ export function ConsoleShell() {
           <span className="k-wordmark">AVITA</span>
 
           <div className="k-tablist" role="tablist" aria-label="Console views">
-            {TABS.map((t) => {
-              const active = t.id === activeTab;
+            {tabs.map((id) => {
+              const active = id === activeTab;
               return (
                 <button
-                  key={t.id}
+                  key={id}
                   type="button"
                   role="tab"
                   aria-selected={active}
                   className={active ? 'k-tab is-active' : 'k-tab'}
-                  onClick={() => handleSelectTab(t.id)}
-                  data-console-tab={t.id}
+                  onClick={() => handleSelectTab(id)}
+                  data-console-tab={id}
                 >
-                  {t.label}
+                  {TAB_LABELS[id]}
                 </button>
               );
             })}
@@ -143,6 +157,9 @@ export function ConsoleShell() {
         </div>
 
         <div className="k-header-right">
+          <span className="k-account-chip" data-account-chip>
+            {account?.title ?? session.ref}
+          </span>
           <button
             type="button"
             className="k-btn-dark-outline k-reset-btn"
@@ -153,12 +170,22 @@ export function ConsoleShell() {
             <span className="k-reset-full">Reset demo</span>
             <span className="k-reset-short">Reset</span>
           </button>
+          <button
+            type="button"
+            className="k-btn-dark-outline"
+            onClick={signOut}
+            aria-label="Log out"
+            data-logout
+          >
+            <LogOut size={14} aria-hidden="true" />
+            <span className="k-logout-text">Log out</span>
+          </button>
         </div>
       </header>
 
       {confirmReset && (
         <div className="k-reset-bar" role="region" aria-label="Confirm demo reset">
-          <span>Clear challenges, school records, Sethu calls and reset cases? (Revocations stay.)</span>
+          <span>Clear challenges, verification requests, school records, Sethu calls and reset cases? (Revocations stay.)</span>
           <div className="k-reset-actions">
             <button
               type="button"
@@ -196,6 +223,7 @@ export function ConsoleShell() {
           )}
           {activeTab === 'worker' && (
             <WorkerView
+              workerRef={session.ref}
               refreshEpoch={refreshEpoch}
               activeChallenge={activeChallenge}
               lastPresentation={pendingPresentation}

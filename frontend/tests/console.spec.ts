@@ -1,0 +1,184 @@
+import { test, expect, type Page } from '@playwright/test';
+import { resolve } from 'node:path';
+
+const ARTIFACT_DIR =
+  'C:\\Users\\DELL\\.gemini\\antigravity\\brain\\4e85785d-f58d-42aa-861b-f3fffe769f6f';
+
+async function enterConsole(page: Page, role: 'police' | 'wallet' | 'school') {
+  await page.goto(`/${role}/dashboard`);
+  await expect(page).toHaveURL(new RegExp(`/${role}/dashboard$`));
+}
+
+test.describe.serial('AVITA Backend Integration (Mock Mode)', () => {
+  test.beforeAll(async ({ request }) => {
+    await request.post('http://localhost:8000/reset');
+  });
+
+  test('1. Police: loads workers, issues credentials, approves cases, handles 409 refusals cleanly', async ({ page }) => {
+    await enterConsole(page, 'police');
+
+    // Workers W-01, W-02, W-03 load from GET /workers
+    await expect(page.locator('[data-police-worker="W-01"]')).toBeVisible();
+    await expect(page.locator('[data-police-worker="W-02"]')).toBeVisible();
+    await expect(page.locator('[data-police-worker="W-03"]')).toBeVisible();
+
+    // Issue credentials for W-01 and W-02 (W-03 stays unissued or issued for case test)
+    await page.locator('[data-police-issue="W-01"]').click();
+    await expect(page.locator('[data-police-worker="W-01"]')).toContainText('ACTIVE');
+
+    await page.locator('[data-police-issue="W-02"]').click();
+    await expect(page.locator('[data-police-worker="W-02"]')).toContainText('ACTIVE');
+
+    // Approve C-101 (FIR -> 409 FLAG_ONLY) shows calm refusal message
+    await page.locator('[data-case-approve="C-101"]').click();
+    await expect(page.locator('[data-police-notice]')).toContainText('FIR only flags the worker');
+
+    // Approve C-102 (suspend W-01) -> W-01 becomes SUSPENDED
+    await page.locator('[data-case-approve="C-102"]').click();
+    await expect(page.locator('[data-police-worker="W-01"]')).toContainText('SUSPENDED');
+
+    // Approve C-103 (reinstate W-01) -> W-01 becomes ACTIVE again
+    await page.locator('[data-case-approve="C-103"]').click();
+    await expect(page.locator('[data-police-worker="W-01"]')).toContainText('ACTIVE');
+  });
+
+  test('2. Worker: selective disclosure checkboxes send ONLY checked fields in POST /presentations', async ({ page }) => {
+    await enterConsole(page, 'wallet');
+
+    // Test combination 1: only photo_sha256 checked
+    await page.locator('[data-disclose="role_scope"]').uncheck();
+    await page.locator('[data-disclose="age_18_plus"]').uncheck();
+    await expect(page.locator('[data-disclose="photo_sha256"]')).toBeChecked();
+
+    const [req1] = await Promise.all([
+      page.waitForRequest((r) => r.url().endsWith('/presentations') && r.method() === 'POST'),
+      page.locator('[data-present-submit]').click(),
+    ]);
+    expect(req1.postDataJSON().disclose).toEqual(['photo_sha256']);
+    await expect(page.locator('[data-presentation-ready]')).toBeVisible();
+
+    // Test combination 2: role_scope + age_18_plus + photo_sha256
+    await page.locator('[data-disclose="role_scope"]').check();
+    await page.locator('[data-disclose="age_18_plus"]').check();
+
+    const [req2] = await Promise.all([
+      page.waitForRequest((r) => r.url().endsWith('/presentations') && r.method() === 'POST'),
+      page.locator('[data-present-submit]').click(),
+    ]);
+    expect(req2.postDataJSON().disclose).toEqual(['role_scope', 'age_18_plus', 'photo_sha256']);
+
+    // Capture Worker screenshots at 390x844 and 1440x900
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: resolve(ARTIFACT_DIR, 'worker-390x844.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: resolve(ARTIFACT_DIR, 'worker-1440x900.png'), fullPage: true });
+  });
+
+  test('3. School: challenge + verify shows CLEARED and disclosed fields; suspended shows NOT CURRENTLY CLEARED with no reason', async ({ page }) => {
+    await enterConsole(page, 'school');
+
+    // Create challenge -> switch to Worker -> Present -> switch to School -> Verify
+    await page.locator('[data-school-verify]').click();
+    await expect(page.locator('.k-school-empty-card')).toContainText('Challenge active');
+
+    await page.locator('[data-console-tab="worker"]').click();
+    await page.locator('[data-present-submit]').click();
+    await expect(page.locator('[data-presentation-ready]')).toBeVisible();
+
+    await page.locator('[data-console-tab="school"]').click();
+    await page.locator('[data-school-verify]').click();
+
+    await expect(page.locator('[data-school-banner="cleared"]')).toContainText('CLEARED');
+    await expect(page.locator('[aria-label="What was shared"]')).toContainText('Over 18');
+
+    // Capture School CLEARED screenshots at 390x844 and 1440x900
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: resolve(ARTIFACT_DIR, 'school-390x844.png'), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.screenshot({ path: resolve(ARTIFACT_DIR, 'school-1440x900.png'), fullPage: true });
+
+    // Police suspends W-01 -> School nightly check shows NOT CURRENTLY CLEARED with NO reason
+    await page.locator('[data-console-tab="police"]').click();
+    await page.locator('[data-police-suspend="W-01"]').click();
+    await expect(page.locator('[data-police-worker="W-01"]')).toContainText('SUSPENDED');
+
+    await page.locator('[data-console-tab="school"]').click();
+    await page.locator('[data-nightly-check]').click();
+    await expect(page.locator('[data-school-banner="not_cleared"]')).toContainText('NOT CURRENTLY');
+    const schoolText = await page.locator('.k-school-wrap').innerText();
+    expect(schoolText.toLowerCase()).not.toContain('suspended');
+    expect(schoolText.toLowerCase()).not.toContain('revoked');
+    expect(schoolText.toLowerCase()).not.toContain('expired');
+
+    // Reinstate W-01 back to active so subsequent attack tests have clean active state
+    await page.locator('[data-console-tab="police"]').click();
+    await page.locator('[data-police-reinstate="W-01"]').click();
+    await expect(page.locator('[data-police-worker="W-01"]')).toContainText('ACTIVE');
+  });
+
+  test('4. Attack panel & Sethu call strip: all 5 attacks reject with backend reasons; Clear empties calls', async ({ page }) => {
+    await enterConsole(page, 'school');
+    await page.locator('[data-console-tab="attack"]').click();
+
+    await page.locator('[data-run-all-five]').click();
+    await expect(page.locator('.k-counter-pill')).toContainText('5 of 5 attacks stopped', {
+      timeout: 20_000,
+    });
+    await expect(page.locator('[data-attack-name="edited-claim"]')).toContainText('sethu:signature');
+    await expect(page.locator('[data-attack-name="edited-claim"]')).toContainText('sethu:schema_match');
+    await expect(page.locator('[data-attack-name="edited-claim"]')).toContainText('sethu:holder_binding');
+
+    // Sethu strip has calls and Clear empties it
+    await expect(page.locator('.k-sethu-desktop .k-sethu-row').first()).toBeVisible();
+    await page.locator('[data-clear-calls]').click();
+    await expect(page.locator('.k-sethu-desktop .k-sethu-empty')).toBeVisible();
+  });
+
+  test('5. Slow path: delayed backend shows spinner, disables buttons, blocks double-fire, never retries', async ({ page }) => {
+    await enterConsole(page, 'police');
+
+    let issueCalls = 0;
+    await page.route('**/credentials/issue', async (route) => {
+      issueCalls++;
+      await new Promise((r) => setTimeout(r, 900));
+      await route.continue();
+    });
+
+    const btn = page.locator('[data-police-issue="W-01"]');
+    await btn.click();
+    await expect(btn).toBeDisabled();
+    await expect(btn.locator('.k-spin')).toBeVisible();
+    // Try clicking again while disabled
+    await btn.click({ force: true });
+    await expect(btn).toBeEnabled({ timeout: 5000 });
+    expect(issueCalls).toBe(1);
+  });
+
+  test('6. Offline backend: shows Backend not reachable, never a false result', async ({ page }) => {
+    await enterConsole(page, 'school');
+
+    await page.route('http://localhost:8000/**', (route) => route.abort('connectionrefused'));
+    await page.locator('[data-nightly-check]').click();
+    await expect(page.locator('.k-school-error-card')).toContainText('Backend not reachable');
+    await expect(page.locator('[data-school-banner="not_cleared"]')).toHaveCount(0);
+  });
+
+  test('7. Revoke + 409 CONFLICT refusal on reinstate after revoke', async ({ page }) => {
+    await enterConsole(page, 'police');
+
+    // Issue W-03 then revoke W-03 if not already revoked, then try Reinstate -> 409 CONFLICT message
+    const w3Text = await page.locator('[data-police-worker="W-03"]').innerText();
+    if (!w3Text.includes('REVOKED')) {
+      if (!w3Text.includes('ACTIVE')) {
+        await page.locator('[data-police-issue="W-03"]').click();
+        await expect(page.locator('[data-police-worker="W-03"]')).toContainText('ACTIVE');
+      }
+      await page.locator('[data-police-revoke="W-03"]').click();
+      await page.locator('[data-police-confirm-revoke]').click();
+      await expect(page.locator('[data-police-worker="W-03"]')).toContainText('REVOKED');
+    }
+
+    await page.locator('[data-police-reinstate="W-03"]').click();
+    await expect(page.locator('[data-police-notice]')).toContainText('revoked credential cannot be reinstated');
+  });
+});

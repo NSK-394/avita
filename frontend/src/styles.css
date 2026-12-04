@@ -1,0 +1,4 @@
+/* Global baseline reset only; the console owns its styles under .console. */
+body {
+  margin: 0;
+}

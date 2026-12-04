@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="56" viewBox="0 0 48 56" role="img" aria-label="AVITA shield mark">
+  <path d="M24 2 44 9v19c0 12-9 21-20 26C13 49 4 40 4 28V9Z" fill="#142B49" stroke="#B08D57" stroke-width="1.6"/>
+  <path d="M14 22 24 18 34 22" stroke="#B08D57" stroke-width="0.9" fill="none"/>
+  <g fill="#FFFFFF">
+    <circle cx="14" cy="22" r="3"/>
+    <circle cx="34" cy="22" r="3"/>
+    <circle cx="24" cy="18" r="3.6"/>
+  </g>
+  <g stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M9 35c0-7 10-7 10 0"/>
+    <path d="M29 35c0-7 10-7 10 0"/>
+    <path d="M18 36c0-9 12-9 12 0"/>
+  </g>
+  <path d="m18.5 44 4 4 7.5-8" stroke="#B08D57" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+

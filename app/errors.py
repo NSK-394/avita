@@ -20,7 +20,8 @@ def _error(status: int, code: str, message: str, **extra: object) -> JSONRespons
 def install(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(_request: Request, exc: AppError) -> JSONResponse:
-        return _error(exc.status, exc.code, exc.message)
+        extra = {"errors": exc.errors} if exc.errors else {}
+        return _error(exc.status, exc.code, exc.message, **extra)
 
     @app.exception_handler(SethuError)
     async def sethu_error(_request: Request, exc: SethuError) -> JSONResponse:

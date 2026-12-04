@@ -15,6 +15,7 @@ Reasons are kept for the attack demo and the audit trail, never in a school view
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import sqlite3
 from collections.abc import Callable, Iterable
@@ -40,13 +41,28 @@ VALIDITY = timedelta(days=365)
 STATUS_ACTIONS = ("suspend", "reinstate", "revoke")
 ATTACKS = ("edited-claim", "replay", "impostor", "unapproved-issuer", "forged")
 SCHOOL_DISCLOSURE = ["role_scope", "photo_sha256"]
+# school_id -> (audience, label): the schools a consent request can come from.
+SCHOOLS = {
+    "greenfield-public-school": (SCHOOL_A, "Greenfield Public School"),
+    "riverside-school": (SCHOOL_B, "Riverside School"),
+}
+DISCLOSABLE = ("role_scope", "age_18_plus", "photo_sha256")  # the worker may choose to show or hide these
+ALWAYS_SHOWN = ("cleared_child_facing", "national_registry_checked", "valid_until")  # a school always sees these
+DEFAULT_REQUESTED = list(DISCLOSABLE)
+# A PCC is a synthetic reference, kept in the app DB only (never sent to Sethu).
+PCC_REFERENCE = re.compile(r"SIM-PCC-[A-Za-z0-9-]{1,32}/\d{4}")
 _TIME_FMT = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class AppError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, errors: list[str] | None = None) -> None:
         super().__init__(message)
-        self.status, self.code, self.message = status, code, message
+        self.status, self.code, self.message, self.errors = status, code, message, errors
+
+
+def _invalid(where: str, problem: str) -> AppError:
+    """422 in the same shape as a body-validation failure: location and problem only, never the input value."""
+    return AppError(422, "VALIDATION_FAILED", "the request is invalid", [f"{where}: {problem}"])
 
 
 @dataclass
@@ -119,10 +135,11 @@ class Avita:
             worker = self._worker(conn, worker_ref)
             # Keyed on the revoked credential (mirrors Sethu, survives /reset), not only on case rows
             # that /reset puts back to pending: a reset must never re-open clearance for a convicted worker.
-            convicted = conn.execute(
-                "SELECT 1 FROM credentials WHERE worker_ref = ? AND revoked = 1"
-                " UNION SELECT 1 FROM cases WHERE worker_ref = ? AND effect = 'revoke' AND state = 'applied'",
-                (worker_ref, worker_ref)).fetchone()
+            # A revocation a PCC re-issue has lifted no longer blocks (see issue_after_pcc).
+            convicted = self._uncovered_revoked(conn, worker_ref) or conn.execute(
+                "SELECT 1 FROM cases c WHERE c.worker_ref = ? AND c.effect = 'revoke' AND c.state = 'applied'"
+                " AND NOT EXISTS (SELECT 1 FROM pcc_reissues p WHERE p.worker_ref = c.worker_ref"
+                " AND p.issued_at >= c.decided_at)", (worker_ref,)).fetchone()
             # A re-issue (e.g. v1 -> v2) must not hand a suspended worker a fresh, unsuspended credential.
             suspended = conn.execute("SELECT 1 FROM credentials WHERE worker_ref = ? AND suspended = 1 AND revoked = 0",
                                      (worker_ref,)).fetchone()
@@ -130,9 +147,35 @@ class Avita:
             raise AppError(409, "CONVICTED", f"{worker_ref} has a revoked clearance; no new clearance can be issued")
         if suspended:
             raise AppError(409, "SUSPENDED", f"{worker_ref} is suspended; reinstate before issuing a new clearance")
+        row = self._mint(worker, schema_id)
+        return {"worker_ref": worker_ref, "credential": self._credential_view(row)}
+
+    def issue_after_pcc(self, worker_ref: str, pcc_reference: str, schema_version: str = "v2") -> dict:
+        """A revoked worker brings a (synthetic) police clearance certificate: issue a NEW credential.
+
+        Never a reinstate: the chain never clears a revocation, so the old credential stays revoked and
+        its presentations keep failing. The PCC reference stays in the app DB and never goes to Sethu.
+        """
+        if schema_version not in SCHEMA_IDS:
+            raise AppError(400, "BAD_SCHEMA_VERSION", "schema_version must be v1 or v2")
+        if not PCC_REFERENCE.fullmatch(pcc_reference):
+            raise _invalid("body.pcc_reference", "must look like SIM-PCC-<reference>/<year>")
+        with transaction(self._db) as conn:
+            worker = self._worker(conn, worker_ref)
+            current = conn.execute("SELECT credential_id FROM credentials WHERE worker_ref = ? AND current = 1",
+                                   (worker_ref,)).fetchone()
+            waiting = self._uncovered_revoked(conn, worker_ref)
+        if current is None or current["credential_id"] not in waiting:
+            raise AppError(409, "NOT_REVOKED", f"{worker_ref} holds no revoked clearance that is waiting for a PCC")
+        row = self._mint(worker, SCHEMA_IDS[schema_version], pcc=(pcc_reference, waiting))
+        return {"worker_ref": worker_ref, "credential": self._credential_view(row), "pcc_reference": pcc_reference}
+
+    def _mint(self, worker: sqlite3.Row, schema_id: str, *, pcc: tuple[str, list[str]] | None = None) -> sqlite3.Row:
+        """Issue a credential on Sethu, make it the worker's current one, and (for a PCC) record what it lifts."""
         valid_until = (self._clock() + VALIDITY).strftime(_TIME_FMT)
         cred = self.sethu.issue_credential(issuer_did=POLICE_DID, schema_id=schema_id, holder_did=worker["did"],
                                            claims=self._claims(worker, schema_id), valid_until=valid_until)
+        worker_ref = worker["worker_ref"]
         with transaction(self._db) as conn:
             conn.execute("UPDATE credentials SET current = 0 WHERE worker_ref = ?", (worker_ref,))
             conn.execute(
@@ -141,8 +184,22 @@ class Avita:
                 (cred["credential_id"], worker_ref, cred["issuer_did"], cred["schema_id"], cred["credential"],
                  valid_until, self._now()),
             )
-            row = self._current(conn, worker_ref)
-        return {"worker_ref": worker_ref, "credential": self._credential_view(row)}
+            if pcc is not None:
+                conn.execute(
+                    "INSERT INTO pcc_reissues (worker_ref, pcc_reference, covers_credential_ids, new_credential_id, issued_at)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (worker_ref, pcc[0], json.dumps(pcc[1]), cred["credential_id"], self._now()),
+                )
+            return self._current(conn, worker_ref)
+
+    @staticmethod
+    def _uncovered_revoked(conn: sqlite3.Connection, worker_ref: str) -> list[str]:
+        """Revoked credentials of the worker that no PCC re-issue has lifted yet."""
+        covered = {cid for r in conn.execute("SELECT covers_credential_ids FROM pcc_reissues WHERE worker_ref = ?",
+                                             (worker_ref,)) for cid in json.loads(r["covers_credential_ids"])}
+        return [r["credential_id"] for r in conn.execute(
+            "SELECT credential_id FROM credentials WHERE worker_ref = ? AND revoked = 1 ORDER BY rowid", (worker_ref,))
+            if r["credential_id"] not in covered]
 
     def change_status(self, worker_ref: str, action: str) -> dict:
         if action not in STATUS_ACTIONS:
@@ -240,6 +297,106 @@ class Avita:
             results.append({"audience": r["audience"], "worker_ref": r["worker_ref"], "result": ev.result})
         return {"checked_at": self._now(), "checked": len(results), "results": results}
 
+    # --- consent requests: the school asks, the worker decides what to show ------------
+    # Sethu has no verifier-initiated request API, so a request is an Avita object. The school's
+    # single-use challenge (nonce + audience) is its token; approve builds the presentation through
+    # the same path as /presentations, verify runs the same checks as /verify.
+
+    def create_request(self, school_id: str, worker_ref: str, requested_claims: list[str] | None = None) -> dict:
+        audience, _label = self._school(school_id)
+        claims = DEFAULT_REQUESTED if requested_claims is None else list(dict.fromkeys(requested_claims))
+        if not claims or any(c not in DISCLOSABLE for c in claims):
+            raise _invalid("body.requested_claims", f"one or more of {', '.join(DISCLOSABLE)}")
+        with transaction(self._db) as conn:
+            self._worker(conn, worker_ref)
+            open_request = conn.execute(
+                "SELECT 1 FROM verification_requests WHERE school_id = ? AND worker_ref = ?"
+                " AND status IN ('pending', 'approved')", (school_id, worker_ref)).fetchone()
+        if open_request:
+            raise AppError(409, "REQUEST_OPEN", f"this school already has an open request for {worker_ref}")
+        nonce = self.challenge(audience)["nonce"]
+        with transaction(self._db) as conn:
+            request_id = conn.execute(
+                "INSERT INTO verification_requests (school_id, audience, worker_ref, requested_claims, nonce, status, created_at)"
+                " VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+                (school_id, audience, worker_ref, json.dumps(claims), nonce, self._now())).lastrowid
+            return self._request_view(self._request(conn, request_id))
+
+    def requests_for(self, worker_ref: str | None = None, school_id: str | None = None) -> list[dict]:
+        """A worker's inbox (pending first, then newest first) or a school's list (newest first)."""
+        if (worker_ref is None) == (school_id is None):
+            raise _invalid("query", "give exactly one of worker or school")
+        with transaction(self._db) as conn:
+            if worker_ref is not None:
+                self._worker(conn, worker_ref)
+                rows = conn.execute("SELECT * FROM verification_requests WHERE worker_ref = ?"
+                                    " ORDER BY (status = 'pending') DESC, id DESC", (worker_ref,)).fetchall()
+            else:
+                self._school(school_id)
+                rows = conn.execute("SELECT * FROM verification_requests WHERE school_id = ? ORDER BY id DESC",
+                                    (school_id,)).fetchall()
+        return [self._request_view(r) for r in rows]
+
+    def approve_request(self, request_id: int, worker_ref: str, disclose: Iterable[str]) -> dict:
+        with transaction(self._db) as conn:
+            req = self._request(conn, request_id)
+        self._own_pending(req, worker_ref)
+        chosen = list(dict.fromkeys(disclose))
+        requested = json.loads(req["requested_claims"])
+        for claim in chosen:
+            if claim in ALWAYS_SHOWN:
+                raise _invalid("body.disclose", f"{claim} is always shown to the school; it cannot be chosen or hidden")
+            if claim not in requested:
+                raise _invalid("body.disclose", "a claim was chosen that the school did not request")
+        with transaction(self._db) as conn:
+            state = self._status_label(self._current(conn, worker_ref))
+        if state != "active":
+            raise AppError(409, state.upper(), f"{worker_ref}'s clearance is {state}: there is nothing to present")
+        p = self.present(worker_ref, req["audience"], chosen, req["nonce"])  # a Sethu failure leaves it pending
+        with transaction(self._db) as conn:
+            done = conn.execute(
+                "UPDATE verification_requests SET status = 'approved', disclose = ?, presentation = ?, decided_at = ?"
+                " WHERE id = ? AND status = 'pending'", (json.dumps(chosen), p["presentation"], self._now(), request_id)).rowcount
+            if not done:
+                raise AppError(409, "REQUEST_NOT_PENDING", "this request was already decided")
+            return self._request_view(self._request(conn, request_id))
+
+    def decline_request(self, request_id: int, worker_ref: str) -> dict:
+        with transaction(self._db) as conn:
+            req = self._request(conn, request_id)
+        self._own_pending(req, worker_ref)
+        with transaction(self._db) as conn:
+            done = conn.execute("UPDATE verification_requests SET status = 'declined', decided_at = ?"
+                                " WHERE id = ? AND status = 'pending'", (self._now(), request_id)).rowcount
+            if not done:
+                raise AppError(409, "REQUEST_NOT_PENDING", "this request was already decided")
+            return self._request_view(self._request(conn, request_id))
+
+    def verify_request(self, request_id: int, school_id: str) -> dict:
+        with transaction(self._db) as conn:
+            req = self._request(conn, request_id)
+        if req["school_id"] != school_id:
+            raise AppError(403, "NOT_REQUEST_SCHOOL", "this request was made by another school")
+        if req["status"] != "approved":
+            raise AppError(409, "REQUEST_NOT_APPROVED", "the worker has not approved this request, or it was already checked")
+        v = self.verify(req["presentation"], req["audience"], req["nonce"], req["worker_ref"])
+        with transaction(self._db) as conn:
+            done = conn.execute(
+                "UPDATE verification_requests SET status = ?, result = ?, disclosed = ?, valid_until = ?, verified_at = ?"
+                " WHERE id = ? AND status = 'approved'",
+                ("verified" if v["result"] == "cleared" else "rejected", v["result"], json.dumps(v["disclosed"]),
+                 v["valid_until"], v["checked_at"], request_id)).rowcount
+            if not done:
+                raise AppError(409, "REQUEST_NOT_APPROVED", "this request was already checked")
+            return self._request_view(self._request(conn, request_id))
+
+    def wallet(self, worker_ref: str) -> dict:
+        """What the worker's app shows: the current credential and its status. No display name."""
+        with transaction(self._db) as conn:
+            worker = self._worker(conn, worker_ref)
+            row = conn.execute("SELECT * FROM credentials WHERE worker_ref = ? AND current = 1", (worker_ref,)).fetchone()
+        return {"worker_ref": worker_ref, "role_scope": worker["role_scope"], "credential": self._credential_view(row)}
+
     # --- attack demos (each must end rejected) -------------------------------------
 
     def run_attack(self, name: str) -> dict:
@@ -321,18 +478,21 @@ class Avita:
 
     def reset(self) -> dict:
         with transaction(self._db) as conn:
-            for table in ("challenges", "school_records", "verifications", "sethu_calls"):
+            for table in ("challenges", "school_records", "verifications", "verification_requests", "sethu_calls"):
                 conn.execute(f"DELETE FROM {table}")
             reseed_cases(conn)
         return {
-            "cleared": ["challenges", "school_records", "verifications", "sethu_calls", "cases (back to seed)"],
-            "kept": ["workers", "credentials: Sethu state is never undone, so a revoked credential stays revoked"],
+            "cleared": ["challenges", "school_records", "verifications", "verification_requests", "sethu_calls",
+                        "cases (back to seed)"],
+            "kept": ["workers", "credentials: Sethu state is never undone, so a revoked credential stays revoked",
+                     "pcc_reissues: credential history, so a re-issue after a PCC stays on record"],
         }
 
     def forget_mirrored_state(self) -> None:
         """Mock mode only: a restarted mock Sethu has no credentials, so the demo starts fresh."""
         with transaction(self._db) as conn:
-            for table in ("credentials", "challenges", "school_records", "verifications", "sethu_calls"):
+            for table in ("credentials", "pcc_reissues", "challenges", "school_records", "verifications",
+                          "verification_requests", "sethu_calls"):
                 conn.execute(f"DELETE FROM {table}")
             reseed_cases(conn)
 
@@ -418,6 +578,50 @@ class Avita:
         if row is None:
             raise AppError(404, "WORKER_NOT_FOUND", f"no worker {worker_ref}")
         return row
+
+    @staticmethod
+    def _school(school_id: str) -> tuple[str, str]:
+        if school_id not in SCHOOLS:
+            raise AppError(404, "SCHOOL_NOT_FOUND", "no such school")
+        return SCHOOLS[school_id]
+
+    @staticmethod
+    def _request(conn: sqlite3.Connection, request_id: int) -> sqlite3.Row:
+        row = conn.execute("SELECT * FROM verification_requests WHERE id = ?", (request_id,)).fetchone()
+        if row is None:
+            raise AppError(404, "REQUEST_NOT_FOUND", f"no request {request_id}")
+        return row
+
+    @staticmethod
+    def _own_pending(req: sqlite3.Row, worker_ref: str) -> None:
+        """Only the worker the request is about may decide it, and only once."""
+        if req["worker_ref"] != worker_ref:
+            raise AppError(403, "NOT_REQUEST_WORKER", "this request is about another worker")
+        if req["status"] != "pending":
+            raise AppError(409, "REQUEST_NOT_PENDING", "this request was already decided")
+
+    @staticmethod
+    def _request_view(row: sqlite3.Row) -> dict:
+        """The request as the API shows it: never the nonce or the presentation, never a reason."""
+        def load(text: str | None):
+            return None if text is None else json.loads(text)
+
+        return {
+            "request_id": row["id"],
+            "school_id": row["school_id"],
+            "school_label": SCHOOLS[row["school_id"]][1],
+            "audience": row["audience"],
+            "worker_ref": row["worker_ref"],
+            "requested_claims": json.loads(row["requested_claims"]),
+            "status": row["status"],
+            "disclose": load(row["disclose"]),
+            "result": row["result"],
+            "disclosed": load(row["disclosed"]),
+            "valid_until": row["valid_until"],
+            "created_at": row["created_at"],
+            "decided_at": row["decided_at"],
+            "verified_at": row["verified_at"],
+        }
 
     @staticmethod
     def _current(conn: sqlite3.Connection, worker_ref: str) -> sqlite3.Row:

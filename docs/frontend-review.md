@@ -1,0 +1,75 @@
+# Frontend review: `avita-frontend (4).tar.gz` (4 Dec)
+
+For P2. Checked against `Avita Frontend Brief.pdf` and `docs/api.md`. Code read only, not run.
+
+## Verdict
+
+The look is good: login page, SIMULATED banner, police console, wallet card, loading/error states. But **every backend call points to an API that does not exist** (`/api/...`), and the screens that win the demo are missing: worker presents, choose what to share, nightly check, attack panel, case Approve. Wire to `docs/api.md` first; polish later.
+
+## Against the brief
+
+| Brief item | Status | Note |
+|---|---|---|
+| Role switcher, **no real login** | Different | A user ID + password login was built. See "Your two questions" |
+| SIMULATED banner | Done | |
+| Sethu call strip | Partly | Calls `/api/activity`; ours is `GET /calls`. No **Clear** button (`POST /reset`) |
+| Error and loading | Done | |
+| Police: worker list | Partly | 12 made-up workers in `api.ts`; the backend has `W-01`..`W-03`. Show what `GET /workers` returns |
+| Police: issue | Partly | Wrong path and body. Drop the expiry picker: the backend sets 12 months |
+| Police: **case feed + Approve** | Missing | "Case Review" is a static rules table. Needs `GET /cases` + an Approve button per case |
+| Police: FIR = "Flagged for review" | Partly | Only a note in the suspend dialog. The FIR is case `C-101` (`state: flag_only`) |
+| Police: suspend / reinstate / revoke | Done (UI) | Wrong path. "Reinstate after revoke shows the refusal": the button is disabled, so the refusal never shows. Enable it on revoked and show the 409 |
+| Wallet: pick worker, card, status | Done (UI) | Issuer DID is fake (`did:sethu:avita-police-sim`): use `credential.issuer_did` |
+| Wallet: **choose what to share** | Wrong claims | Checkboxes are role / institution / clearance / expiry. Ours: `role_scope`, `age_18_plus`, `photo_sha256`. "Institution" is not in the credential; clearance and expiry are always shown |
+| Wallet: **Present to school** | Missing | Needs `POST /presentations` |
+| School: big green / red | Partly | The result shows ~10 extra fields and can say **REVOKED** / **EXPIRED**. The school must see only **Cleared** / **Not currently cleared** |
+| School: **Run nightly check now** | Missing | `POST /nightly-check` |
+| School: never shows reasons | Broken | The school's "Employee Registry" reads `/workers` (police data: names and status). Use `GET /disclosed` |
+| **Attack demo panel** | Missing | 5 buttons, `POST /attacks/{name}` |
+| Optional: reset button | Missing | `POST /reset` |
+
+## Wiring map: your call → our endpoint
+
+Base URL `http://localhost:8000` (no `/api` prefix). All bodies use `snake_case`.
+
+| You call now | Call this instead | Notes |
+|---|---|---|
+| `GET /api/workers` | `GET /workers` | `worker_ref`, `display_name`, `role_scope`, `credential` (`null` before issue; `status`: `active` / `suspended` / `revoked` / `expired`), `last_school_check` |
+| `POST /api/credentials/issue` | `POST /credentials/issue` | Body `{"worker_ref": "W-01"}` (`schema_version` defaults to `v2`) |
+| `POST /api/credentials/{cred}/{action}` | `POST /status/{worker_ref}/{action}` | By **worker**, not credential. No body |
+| (static table) | `GET /cases`, `POST /cases/{case_id}/approve` | Approve on `C-102` suspends W-01; `C-103` reinstates; `C-104` revokes W-03. Approve on `C-101` (FIR) answers `409 FLAG_ONLY`: show it |
+| (local preview only) | `POST /presentations` | `{"worker_ref", "audience", "disclose": [...], "nonce"}` |
+| `POST /api/verify/{cred}` | `POST /challenges`, then `POST /verify` | See "Verify flow" below |
+| (none) | `POST /nightly-check` | |
+| school list from `/api/workers` | `GET /disclosed` | Only what the school learned |
+| `GET /api/activity` | `GET /calls` | `at`, `op`, `http_status`, `ok`, `error_code`, `summary`, `duration_ms` |
+| (none) | `POST /attacks/{name}` | `edited-claim`, `replay`, `impostor`, `unapproved-issuer`, `forged`. Show `reasons` and `rejected_by` (Sethu vs Avita) |
+| (none) | `POST /reset` | Clear button |
+| `GET /api/issuers` (online check) | `GET /health` | |
+| `POST /api/auth/login` | (none) | See below |
+
+## Verify flow (the core of the demo)
+
+The school does **not** look a credential up by ID. That would be a status lookup, like DigiLocker. The worker **presents**, and shares only what they tick:
+
+1. School: `POST /challenges` `{"audience": "school:greenfield-public-school"}` → `nonce`.
+2. Worker: tick claims, then `POST /presentations` with `worker_ref`, the same `audience`, `disclose`, `nonce` → `presentation` (a long string).
+3. School: `POST /verify` with `presentation`, `audience`, `nonce`, `worker_ref` → `result`: `cleared` / `not_cleared`, plus `disclosed`.
+
+In the app, keep `presentation` in shared React state between the Worker and School screens (it stands in for a QR scan). Each nonce works once. The school **requires** `photo_sha256`: if the worker unticks it, the result is "Not currently cleared". `age_18_plus` is the derived answer ("over 18" without a birth date), which is a judging highlight: show it.
+
+## Your two questions
+
+**"Keep password + DID login?"**
+- **No DID login.** On Sethu the platform holds every private key, so a worker cannot prove from a browser that they control their DID. A "Continue with digital identity" button would promise something the system cannot do, and judges at a decentralised-trust workshop will ask "who holds the key?". Remove the button.
+- **Password:** the current check is in the browser (`avita-demo` is in the JS bundle), so it protects nothing. Keep the login page as a **role picker** (it looks good). Only keep a password field if P1 adds role passcodes in the backend (being decided now).
+
+**"Should we implement RBAC?"**
+- Not in the browser: a role in `sessionStorage` stops nobody, because anyone can call the API directly. If we do RBAC, **the backend enforces it** (for example, the school role cannot call `/workers`). The frontend's only job would be to send one header.
+- So for now: put the token header in one place (the axios instance in `api.ts`) so it is a one-line change later. P1 will confirm today.
+
+## Smaller things
+
+- Remove the "Authorised approving officer: name" field: it collects personal data the backend never uses.
+- Status colours: police screen may show suspended / revoked; school screen only cleared / not cleared.
+- Start the backend with `--port 8000` (`docs/api.md`, "Run it"). CORS already allows `localhost:5173`.

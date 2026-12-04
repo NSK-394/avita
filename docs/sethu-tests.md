@@ -25,10 +25,17 @@ Probes: `.venv/Scripts/python -m tests.sethu_probe --holder <spare DID> --confir
 | 2026-12-04 09:56 | T9: re-issue to the same holder after a revoke | 201 | PASS | urn:uuid:9fd71c32-5353-42fd-986c-d0f23a7c5245 |
 | 2026-12-04 09:56 | T7b: verify before and after valid_until | valid, then validity_period fails | PASS | before []; after ['validity_period'] |
 | 2026-12-04 09:56 | T10: rogue issuer (chain status Approved) | Approved: Sethu accepts, Avita's allow-list rejects | PASS | urn:uuid:eaf03fb5-cc9e-46cc-9ca2-ef74d74af159; Sethu valid=True, failed [] |
-
-**First live run (4 Dec):** all 13 PASS, 3 credentials (T0, T9, T10), no 429 and no 415 on the bodiless status POSTs. The mock matched live on every probe except one: in T8, an edited claim also fails `schema_match` on live (the mock fails only `signature` and `holder_binding`). Every probe so far disclosed all three claims, so whether a **withheld** claim fails `schema_match` was open until T12 (below): it does not.
 | 2026-12-04 10:12 | P1: police approved for avita-clearance-v1 | Approved | PASS | status Approved |
 | 2026-12-04 10:12 | T12a: selective disclosure, show ['role_scope', 'photo_sha256'] | schema_match passes; withheld claims stay hidden | PASS | failed []; claims shown ['cleared_child_facing', 'photo_sha256', 'role_scope'] |
 | 2026-12-04 10:12 | T12b: selective disclosure, show nothing | schema_match passes; withheld claims stay hidden | PASS | failed []; claims shown ['cleared_child_facing'] |
+| 2026-12-04 12:47 | T11: re-verify a presentation hours later | holder_binding still passes | PASS | made 2.9 h ago; holder_binding passed; all failed ['revocation_status'] |
+
+**First live run (4 Dec):** all 13 PASS, 3 credentials (T0, T9, T10), no 429 and no 415 on the bodiless status POSTs. The mock matched live on every probe except one: in T8, an edited claim also fails `schema_match` on live (the mock fails only `signature` and `holder_binding`). Every probe so far disclosed all three claims, so whether a **withheld** claim fails `schema_match` was open until T12 (below): it does not.
 
 **T12 (4 Dec, 10:12):** selective disclosure works on live Sethu. Withheld claims (even all three) leave `schema_match` passing and stay hidden; only the always-visible `cleared_child_facing` shows. So the T8 `schema_match` failure is specific to a disclosure the issuer's digests do not cover. The mock now does the same (`app/chain/mock.py`), and `docs/api.md` lists `sethu:schema_match` for the edited-claim attack. Holder for T0-T12: `did:sethu:509b46a094b8bcebd8b89ee6690c8ea1`.
+
+**T11 (4 Dec, 12:47):** the T0 presentation, made at 09:56, was verified again 2.9 h later with its original nonce and audience. `holder_binding` still passes, so Sethu does not reject a key-binding JWT for its age, at least up to 2.9 h. The only failed check was `revocation_status`, because T3 revoked that credential. Two consequences:
+- The nightly check works on live Sethu. It re-verifies stored presentations, and a status change still shows up (here, the revocation).
+- Freshness is Avita's job: Sethu does not stop an old presentation from being replayed with its own nonce. Avita's single-use school challenge (`_use_challenge`) refuses a reused nonce at the gate. The nightly re-check (`consume=False`) only re-reads status.
+
+Verified up to 2.9 h; an overnight gap is not yet. A Saturday-morning re-run (about 23 h) covers the real nightly gap.

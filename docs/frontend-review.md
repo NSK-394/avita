@@ -2,7 +2,28 @@
 
 For P2. Checked against `Avita Frontend Brief.pdf` and `docs/api.md`. Code read only, not run.
 
-## What to do next (4 Dec afternoon), in this order
+## Re-review of the pushed frontend (`42727e6`, 4 Dec 12:18)
+
+All 9 steps below are done. Checked by P1/Claude against the backend in **mock mode** (no Sethu calls):
+
+| Check | Result |
+|---|---|
+| `api.ts` paths and bodies vs `docs/api.md` | All 14 match |
+| Response shapes (backend driven in-process) vs the TypeScript interfaces | Match, including the 409 error envelope |
+| `tsc`, `vitest` (5), `npm run build` (contrast + SVG checks) | Pass |
+| Playwright, 9 tests, against our real backend | **9/9 pass** once fix 1 is made |
+| Scan for `dangerouslySetInnerHTML`, `eval`, password, officer name, `localStorage` | None |
+
+Fixes, in order:
+
+1. `tests/console.spec.ts` saves screenshots to `C:\Users\DELL\.gemini\antigravity\brain\…`, a folder on your laptop: tests 2 and 3 crash anywhere else and the serial suite skips the rest. Use `test-results/`.
+2. In live mode the top strip says "LIVE Sethu mode — real verifiable credential network" and loses SIMULATED. The police unit is simulated in both modes: "SIMULATED police unit, synthetic data · Live Sethu".
+3. **Issue** is enabled for an active worker. Each press issues another credential, and the backend then suspends / reinstates / revokes **every** live credential of that worker (by design: a school may hold an older copy). Three presses = three Sethu writes per later status change, about 5 s each in live mode. Disable Issue when `status === 'active'`, or label it "Re-issue" and confirm.
+4. **Clear** in the Sethu call strip runs a full `/reset` with no confirmation; the header's Reset asks first. Route Clear through the same confirm bar.
+5. The QR holds only the first 400 characters of the presentation, so it cannot be scanned into anything that verifies. Label it illustrative.
+6. `frontend/README.md` says to copy `frontend/.env.example`, which is not committed (works without it: the default is `http://localhost:8000`). Commit it or drop the step.
+
+## What to do next (4 Dec afternoon), in this order (done in `42727e6`)
 
 The backend is ready, and since 4 Dec it has been checked against real Sethu (all live probes pass, including selective disclosure). Code freeze is **Sat 10:30**. Aim to have steps 1-5 working against the mock backend **by tonight**, so P1 can rehearse in live mode on Saturday morning.
 

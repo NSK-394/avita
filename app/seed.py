@@ -47,14 +47,20 @@ def initial_state(effect: str) -> str:
 
 
 def seed(db_path: DbPath) -> None:
-    """Insert the synthetic workers and cases if the tables are empty."""
+    """Write the synthetic workers on every start (the seed is their source of truth), and the cases if empty.
+
+    Upsert, not insert-if-empty: a database made by an older build kept W-03's placeholder DID
+    (4 Dec), so every issue to W-03 failed until the row was refreshed.
+    """
     with transaction(db_path) as conn:
-        if conn.execute("SELECT COUNT(*) FROM workers").fetchone()[0] == 0:
-            conn.executemany(
-                "INSERT INTO workers (worker_ref, display_name, role_scope, age_18_plus, photo_sha256, did)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                [(ref, label, scope, int(adult), _photo_hash(ref), WORKER_DIDS[ref]) for ref, label, scope, adult in WORKERS],
-            )
+        conn.executemany(
+            "INSERT INTO workers (worker_ref, display_name, role_scope, age_18_plus, photo_sha256, did)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(worker_ref) DO UPDATE SET display_name = excluded.display_name,"
+            " role_scope = excluded.role_scope, age_18_plus = excluded.age_18_plus,"
+            " photo_sha256 = excluded.photo_sha256, did = excluded.did",
+            [(ref, label, scope, int(adult), _photo_hash(ref), WORKER_DIDS[ref]) for ref, label, scope, adult in WORKERS],
+        )
         if conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0] == 0:
             reseed_cases(conn)
 

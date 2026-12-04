@@ -57,4 +57,11 @@ cp .env.example .env                                   # SETHU_MODE=mock: no key
 
 - Tests never read `.env`, and `tests/conftest.py` blocks every non-loopback connection and DNS lookup, so a test can never reach Sethu.
 - Start Claude Code **from this folder** so the hooks in `.claude/` (PII lint, secret scan, auto-pytest) load.
-- One-command demo script: Phase 11.
+## Run the whole app (backend + frontend)
+
+```bash
+scripts/run.sh                    # mock Sethu (default): no key, no network
+scripts/run.sh live rehearsal1    # live Sethu, fresh database avita-live-rehearsal1.db (P1 only; key set first)
+```
+
+Starts the backend on port 8000 and the frontend on http://localhost:5173 in one terminal; Ctrl+C stops both. It refuses to start if either port is taken, and checks that the backend answers in the mode asked for. The start-to-end checklist, and what changes in live mode, are in `docs/demo-run.md`.

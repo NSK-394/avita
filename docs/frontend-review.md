@@ -23,6 +23,11 @@ Fixes, in order:
 5. The QR holds only the first 400 characters of the presentation, so it cannot be scanned into anything that verifies. Label it illustrative.
 6. `frontend/README.md` says to copy `frontend/.env.example`, which is not committed (works without it: the default is `http://localhost:8000`). Commit it or drop the step.
 
+**Follow-up (`9310b05`, 12:54):** all six fixed, and 9/9 Playwright pass against `scripts/run.sh`. Two small things left:
+
+- The Sethu strip's Clear asks "Clear the visible Sethu call log?" but runs the full `/reset` (school records and cases too). Say "Reset the demo?" or drop Clear and keep only the header's Reset.
+- The top strip no longer shows the mode, so on screen mock and live look the same. Add "· Mock Sethu" / "· Live Sethu" after "SIMULATED police unit, synthetic data" (from `GET /health` → `sethu_mode`).
+
 ## What to do next (4 Dec afternoon), in this order (done in `42727e6`)
 
 The backend is ready, and since 4 Dec it has been checked against real Sethu (all live probes pass, including selective disclosure). Code freeze is **Sat 10:30**. Aim to have steps 1-5 working against the mock backend **by tonight**, so P1 can rehearse in live mode on Saturday morning.

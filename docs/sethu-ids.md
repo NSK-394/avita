@@ -18,13 +18,13 @@ Warm-up DIDs (Tech Club, Student Asha) are left untouched.
 
 | Schema ID | Version | Status | Disclosable |
 |---|---|---|---|
-| `avita-clearance-v1` | 1.0 | pending (201, 2026-12-03) | `role_scope`, `age_18_plus`, `photo_sha256` |
-| `avita-clearance-v2` | 2.0 | pending (201, 2026-12-03) | `role_scope`, `age_18_plus`, `photo_sha256` (+ always-shown `national_registry_checked`) |
+| `avita-clearance-v1` | 1.0 | **active** (approved by organiser; `GET` 200, 2026-12-04) | `role_scope`, `age_18_plus`, `photo_sha256` |
+| `avita-clearance-v2` | 2.0 | **active** (approved by organiser; `GET` 200, 2026-12-04) | `role_scope`, `age_18_plus`, `photo_sha256` (+ always-shown `national_registry_checked`) |
 
 ## Issuer approvals
 
 | Issuer DID | Schema | Status |
 |---|---|---|
-| `avita-police` | `avita-clearance-v1` | not requested |
-| `avita-police` | `avita-clearance-v2` | not requested |
-| `avita-rogue-issuer` | `avita-clearance-v1` | not requested |
+| `avita-police` | `avita-clearance-v1` | Requested (201, 2026-12-04); awaiting organiser |
+| `avita-police` | `avita-clearance-v2` | Requested (201, 2026-12-04); awaiting organiser |
+| `avita-rogue-issuer` | `avita-clearance-v1` | Requested (201, 2026-12-04); awaiting organiser. Asked as a deliberately untrusted issuer for the attack demo |

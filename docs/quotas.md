@@ -28,7 +28,7 @@ The used slots match the warm-up assignment step for step: Tech Club issuer DID,
 
 ## Avita DIDs (all 5 created 3 Dec; IDs in `sethu-ids.md`)
 
-Expected use now, from our own records (**ASSUMED** until P1 re-reads the Usage panel): `dids` 7/50, `active_dids` 7/20, `issuer_dids` 2/5 (warm-up issuer + `avita-police`). The rogue DID takes the 3rd issuer slot when it calls `POST /v1/issuers`.
+Expected use now, from our own records (**ASSUMED** until P1 re-reads the Usage panel): `dids` 7/50, `active_dids` 7/20, `issuer_dids` 3/5 (warm-up issuer, `avita-police`, and `avita-rogue-issuer` since its `POST /v1/issuers` on 4 Dec).
 
 | DID label | Role | Issuer slot | Demo purpose |
 |---|---|---|---|

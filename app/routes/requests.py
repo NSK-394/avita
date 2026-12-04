@@ -5,13 +5,35 @@ Also the worker's wallet view and the police's issue-after-PCC.
 """
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Request
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
 from app.routes.flow import Disclosable
 from app.service import DEFAULT_REQUESTED, AppError
 
+
+def require_police(role: str | None) -> None:
+    """Demo-level role gate, not authentication: anyone can send this header."""
+    if (role or "").strip().lower() != "police":
+        raise AppError(403, "NOT_POLICE", "this action is for the police unit: send the X-Avita-Role: police header")
+
+
+class PoliceRoute(APIRoute):
+    """Checks the role header before FastAPI reads the body, so not even a malformed body gets past it."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def guarded(request: Request):
+            require_police(request.headers.get("x-avita-role"))
+            return await handler(request)
+
+        return guarded
+
+
 router = APIRouter()
+police = APIRouter(route_class=PoliceRoute)
 
 Claim = Annotated[str, Field(max_length=64)]
 
@@ -39,12 +61,6 @@ class PccIssueBody(BaseModel):
     worker_ref: str
     pcc_reference: str = Field(min_length=1, max_length=64)
     schema_version: Literal["v1", "v2"] = "v2"
-
-
-def require_police(x_avita_role: Annotated[str | None, Header()] = None) -> None:
-    """Demo-level role gate, not authentication: anyone can send this header. Runs before the body is read."""
-    if (x_avita_role or "").strip().lower() != "police":
-        raise AppError(403, "NOT_POLICE", "this action is for the police unit: send the X-Avita-Role: police header")
 
 
 @router.post("/requests", status_code=201, tags=["school"])
@@ -78,7 +94,10 @@ def wallet(worker_ref: str, request: Request) -> dict:
     return request.app.state.avita.wallet(worker_ref)
 
 
-@router.post("/credentials/issue-after-pcc", status_code=201, tags=["police"], dependencies=[Depends(require_police)])
+@police.post("/credentials/issue-after-pcc", status_code=201, tags=["police"])
 def issue_after_pcc(body: PccIssueBody, request: Request) -> dict:
     """A revoked worker with a (synthetic) PCC gets a NEW credential; the revoked one stays revoked."""
     return request.app.state.avita.issue_after_pcc(body.worker_ref, body.pcc_reference, body.schema_version)
+
+
+router.include_router(police)

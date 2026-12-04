@@ -47,3 +47,8 @@
 
 ## 2026-12-03 20:48
 - Issuing is refused with 409 SUSPENDED while the worker holds a suspended credential; reinstate first.
+
+## 2026-12-04 09:46
+- The live client spaces Sethu writes 5 s apart. It retries only once, and only after a 429 with Retry-After of 30 s or less. A timeout or lost connection is never retried.
+- Live probes run against a spare holder DID (`avita-probe-01`), never a demo worker's. At most 3 credentials per run.
+- The live app and the probe script must not run at the same time, because write spacing is per process.

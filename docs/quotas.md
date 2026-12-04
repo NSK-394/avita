@@ -57,6 +57,7 @@ Credentials: one full demo run issues about 7 (3 clearances, 1 rogue, 1 v2 re-is
 
 1. Create each DID **once**, with the label above. Labels are unique per team: a repeat `POST /v1/dids` with the same label answers 409 `CONFLICT` naming the existing DID, so a retry cannot spend a second slot (spec, `createDid`).
 2. Rehearsals reuse these DIDs. Never create DIDs per run.
-3. A revoke is permanent for that credential, and the app then refuses any new clearance for that worker (409 `CONVICTED`, survives `/reset`). So each live rehearsal starts from a **fresh database file** (`AVITA_DB_PATH=avita-live-r2.db`, `-r3`, ...), which gives worker-03 a fresh credential on the same DID. ASSUMED: Sethu allows issuing to a DID whose earlier credential was revoked; check on the first live rehearsal.
+3. A revoke is permanent for that credential, and the app then refuses any new clearance for that worker (409 `CONVICTED`, survives `/reset`). So each live rehearsal starts from a **fresh database file** (`AVITA_DB_PATH=avita-live-r2.db`, `-r3`, ...), which gives worker-03 a fresh credential on the same DID. VERIFIED 4 Dec (probe T9): Sethu issues to a DID whose earlier credential was revoked.
+4. The live probe run of 4 Dec spent 3 credentials (T0, T9, T10), so `credentials` is about 4/500 (ASSUMED until the Usage panel is re-read).
 4. Ask the organisers early: schema v1 and v2 approval, then issuer approval for `avita-police` (and `avita-rogue-issuer`, saying it is for an attack demo). Both need an operator.
 5. Before each live session, re-read the Usage panel; stop if any "Left" is below what the session plans to use.

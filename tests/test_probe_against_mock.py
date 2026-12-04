@@ -6,7 +6,7 @@ FAIL is a finding, not a bug: it means Sethu differs from the spec or our readin
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sethu_probe import PHOTO, Probe, main, reverify, table_rows
+from sethu_probe import CLAIMS_V2, PHOTO, Probe, main, reverify, table_rows
 
 from app.chain.ids import POLICE_DID, WORKER_DIDS
 from app.chain.live import LiveSethu
@@ -135,6 +135,46 @@ def test_reverify_checks_the_saved_presentation_hours_later(tmp_path):
     result = reverify(probe.c, tmp_path / "saved.json", now=t, out=out.append)
     assert result.outcome == "PASS"  # the mock has no freshness limit; T11 finds out whether live does
     assert "6.0 h ago" in result.evidence and "revocation_status" in result.evidence
+
+
+def issue_spare(probe, t):
+    until = (t.now + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return probe.c.issue_credential(issuer_did=POLICE_DID, schema_id=V2_ID, holder_did=SPARE,
+                                    claims=dict(CLAIMS_V2), valid_until=until)["credential_id"]
+
+
+def test_disclosure_probe_passes_against_the_mock_and_spends_nothing(tmp_path):
+    probe, transport, t, _lines = rig(tmp_path)
+    cid = issue_spare(probe, t)
+    results = probe.run_disclosure(cid)
+    assert [(r.probe, r.outcome) for r in results] == [("P1", "PASS"), ("T12a", "PASS"), ("T12b", "PASS")]
+    assert "age_18_plus" not in results[1].evidence and "role_scope" in results[1].evidence
+    assert "role_scope" not in results[2].evidence  # nothing disclosed: only always-visible claims
+    assert len(writes(transport)) == 1  # the setup issue above; T12 itself writes nothing
+    assert 5.0 in t.sleeps  # the two presentations are spaced
+
+
+def test_disclosure_probe_reports_a_schema_match_failure_with_its_detail(tmp_path):
+    probe, transport, t, _lines = rig(tmp_path)
+    cid = issue_spare(probe, t)
+    inner = transport.handler
+
+    def handler(request):
+        response = inner(request)
+        if request.url.path == "/v1/verify":
+            report = response.json()
+            for check in report["checks"]:
+                if check["name"] == "schema_match":
+                    check.update(passed=False, detail=f"missing required: age_18_plus ({PHOTO})")
+            report["valid"] = False
+            return httpx.Response(200, json=report)
+        return response
+
+    transport.handler = handler
+    results = probe.run_disclosure(cid)
+    assert [(r.probe, r.outcome) for r in results][1:] == [("T12a", "FAIL"), ("T12b", "FAIL")]
+    assert "missing required: age_18_plus" in results[1].evidence
+    assert PHOTO not in results[1].evidence and "<photo>" in results[1].evidence
 
 
 def test_without_confirm_only_the_plan_is_printed(capsys):

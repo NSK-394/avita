@@ -27,9 +27,10 @@ from pathlib import Path
 from app.attacks import forge_signature, tamper_disclosure
 from app.chain.base import SethuError
 from app.chain.ids import POLICE_DID, ROGUE_DID, WORKER_DIDS
-from app.chain.live import LiveSethu
+from app.chain.live import WRITE_GAP_S, LiveSethu
 from app.chain.schemas import V1_ID, V2_ID
 from app.config import ConfigError, load_settings
+from app.service import SCHOOL_DISCLOSURE
 
 IST = timezone(timedelta(hours=5, minutes=30))
 AUD_A, AUD_B = "school:probe-a", "school:probe-b"
@@ -59,6 +60,9 @@ T9  re-issue to the same holder after the revoke              1 credential, expi
 T7b verify it before and after it expires                     waits ~80 s
 T10 rogue issuer: 403 if not approved; else Sethu accepts     0 or 1 credential
 T11 (--reverify, hours later) is the T0 presentation's holder binding still accepted?
+T12 (--disclosure CREDENTIAL_ID, with --holder) present a still-valid credential twice: showing
+    only the school's claims (role_scope, photo_sha256), then nothing. Does schema_match still
+    pass with claims withheld? Also reads police's v1 approval (P1). No credential, no status write.
 
 Cost: at most 3 credentials, 8 writes 5 s apart, no DIDs, no schemas. About 3 minutes.
 --holder must be a SPARE holder DID of our team, never a demo worker's: T3 revokes, T9 re-issues."""
@@ -96,8 +100,15 @@ class Probe:
         self.out(f"{probe:<4} {outcome:<4}  {test}: {evidence}")
 
     def run(self) -> list[Result]:
+        return self._guarded(self._run)
+
+    def run_disclosure(self, credential_id: str) -> list[Result]:
+        """T12: spends no credential; needs a still-valid credential whose subject is the holder."""
+        return self._guarded(lambda: self._disclosure(credential_id))
+
+    def _guarded(self, steps: Callable[[], None]) -> list[Result]:
         try:
-            self._run()
+            steps()
         except SethuError as exc:  # anything not expected: stop, never push on with more writes
             self.record("--", "stopped on an unexpected Sethu answer", "no unexpected errors", False,
                         f"{exc.status} {exc.code}: {exc.message}")
@@ -216,6 +227,25 @@ class Probe:
                         rogue == "Approved" and r["valid"],
                         f"{rc['credential_id']}; Sethu valid={r['valid']}, failed {failed(r)}")
 
+    def _disclosure(self, credential_id: str) -> None:
+        v1 = self._issuer_status(POLICE_DID, V1_ID)
+        self.record("P1", "police approved for avita-clearance-v1", "Approved", v1 == "Approved", f"status {v1}")
+        for probe, disclose in (("T12a", list(SCHOOL_DISCLOSURE)), ("T12b", [])):
+            if probe != "T12a":
+                self.sleep(WRITE_GAP_S)  # a presentation is a POST too: stay clear of the burst limit
+            nonce = f"probe-{probe.lower()}"
+            p = self.c.create_presentation(credential_id=credential_id, holder_did=self.holder, disclose=disclose,
+                                           nonce=nonce, audience=AUD_A)["presentation"]
+            r = self._verify(p, nonce, AUD_A)
+            shown = sorted(k for k in (r.get("claims") or {}) if k != "id")
+            leaked = sorted((set(SHOW_ALL) - set(disclose)) & set(shown))
+            schema = next((c for c in r["checks"] if c["name"] == "schema_match"), {})
+            why = "" if schema.get("passed") else f"; schema_match detail: {str(schema.get('detail'))[:160]}"
+            self.record(probe, f"selective disclosure, show {disclose or 'nothing'}",
+                        "schema_match passes; withheld claims stay hidden",
+                        bool(schema.get("passed")) and not leaked,
+                        f"failed {failed(r)}; claims shown {shown}{why}".replace(PHOTO, "<photo>"))
+
     # --- helpers ------------------------------------------------------------------------
 
     def _issuer_status(self, did: str, schema_id: str) -> str:
@@ -282,6 +312,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--holder", help="a spare holder DID of our team (never a demo worker's)")
     parser.add_argument("--confirm", action="store_true", help="actually call Sethu; without it, print the plan")
     parser.add_argument("--reverify", action="store_true", help="T11: re-verify the presentation the last run saved")
+    parser.add_argument("--disclosure", metavar="CREDENTIAL_ID",
+                        help="T12: selective disclosure on a still-valid credential of --holder (no credential spent)")
     args = parser.parse_args(argv)
 
     if not args.confirm:
@@ -308,7 +340,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.holder or not args.holder.startswith("did:sethu:") or args.holder in demo_dids:
             print("--holder must be a spare did:sethu holder DID of our team, not a demo DID (T3 revokes, T9 re-issues).")
             return 2
-        results = Probe(client, args.holder).run()
+        probe = Probe(client, args.holder)
+        results = probe.run_disclosure(args.disclosure) if args.disclosure else probe.run()
 
     print("\nRows for docs/sethu-tests.md (paste these back to Claude):\n")
     print("\n".join(table_rows(results)))

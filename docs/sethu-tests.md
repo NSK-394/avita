@@ -2,7 +2,7 @@
 
 One line per live run, run by P1 (`tests/sethu_probe.py`, `SETHU_MODE=live`, `--confirm`). Result is PASS (Sethu behaved as expected), FAIL (it did not) or BLOCKED (could not run).
 
-Probes: `.venv/Scripts/python -m tests.sethu_probe --holder <spare DID> --confirm` (T0-T10, about 3 min, at most 3 credentials), then hours later `--reverify --confirm` (T11). Without `--confirm` it prints the plan and sends nothing. The same script passes in full against the mock (`tests/test_probe_against_mock.py`).
+Probes: `.venv/Scripts/python -m tests.sethu_probe --holder <spare DID> --confirm` (T0-T10, about 3 min, at most 3 credentials), then hours later `--reverify --confirm` (T11), and `--holder <same DID> --disclosure <a still-valid credential ID> --confirm` (T12, selective disclosure, no credential spent). Without `--confirm` it prints the plan and sends nothing. The same script passes in full against the mock (`tests/test_probe_against_mock.py`).
 
 | When (IST) | Test | Expectation | Result | Evidence (check names / status codes, no secrets) |
 |---|---|---|---|---|
@@ -12,3 +12,18 @@ Probes: `.venv/Scripts/python -m tests.sethu_probe --holder <spare DID> --confir
 | 2026-12-03, evening | Console → Usage panel (read by P1) | Lifetime quotas visible | PASS | dids 2/50, active_dids 2/20, issuer_dids 1/5, schemas 1/10, credentials 1/500 |
 | 2026-12-04 | `GET /v1/schemas/avita-clearance-v1` and `-v2` (read-only) | `status` active after organiser approval | PASS | Both 200, `"status":"active"` |
 | 2026-12-04 | 3 × `POST /v1/issuers` 5 s apart: police → v1, police → v2, rogue → v1 | 201, status `Requested`, `decided_by` null | PASS | All 3 → 201 `Requested`. No 429 with 5 s spacing. Rogue now holds issuer slot 3/5 (ASSUMED until the Usage panel is re-read) |
+| 2026-12-04 09:56 | P0: police approved for avita-clearance-v2 | Approved | PASS | status Approved |
+| 2026-12-04 09:56 | T0: issue, present, verify | valid | PASS | urn:uuid:babab6b4-5fbb-4877-a308-1e2038294c4d; failed []; claims shown ['age_18_plus', 'cleared_child_facing', 'national_registry_checked', 'photo_sha256', 'role_scope'] |
+| 2026-12-04 09:56 | T1: suspend, re-verify the same presentation | only suspension_status fails | PASS | failed ['suspension_status'] |
+| 2026-12-04 09:56 | T2: reinstate, re-verify | valid | PASS | failed [] |
+| 2026-12-04 09:56 | T4: replay: other audience, other nonce | holder_binding fails in both | PASS | other audience ['holder_binding']; other nonce ['holder_binding'] |
+| 2026-12-04 09:56 | T8: edited claim, forged signature | both invalid | PASS | edited ['signature', 'schema_match', 'holder_binding']; forged ['signature', 'holder_binding'] |
+| 2026-12-04 09:56 | T5: status list readable without our key | 200 and a compact JWS | PASS | sl-353707856d7d1abc9bb9f7032fd3fbb9: 932 characters |
+| 2026-12-04 09:56 | T6: present with a DID that is not the subject | 404 | PASS | 404 NOT_FOUND |
+| 2026-12-04 09:56 | T3: revoke, re-verify, reinstate | revocation_status fails; reinstate 409 CONFLICT | PASS | failed ['revocation_status']; reinstate 409 CONFLICT |
+| 2026-12-04 09:56 | T7a: issue with valid_until in the past | 400, nothing issued | PASS | 400 VALIDATION_FAILED |
+| 2026-12-04 09:56 | T9: re-issue to the same holder after a revoke | 201 | PASS | urn:uuid:9fd71c32-5353-42fd-986c-d0f23a7c5245 |
+| 2026-12-04 09:56 | T7b: verify before and after valid_until | valid, then validity_period fails | PASS | before []; after ['validity_period'] |
+| 2026-12-04 09:56 | T10: rogue issuer (chain status Approved) | Approved: Sethu accepts, Avita's allow-list rejects | PASS | urn:uuid:eaf03fb5-cc9e-46cc-9ca2-ef74d74af159; Sethu valid=True, failed [] |
+
+**First live run (4 Dec):** all 13 PASS, 3 credentials (T0, T9, T10), no 429 and no 415 on the bodiless status POSTs. The mock matched live on every probe except one: in T8, an edited claim also fails `schema_match` on live (the mock fails only `signature` and `holder_binding`). Every probe so far disclosed all three claims, so whether a **withheld** claim fails `schema_match` is still open: T12 (`--disclosure`) checks it. The school flow withholds `age_18_plus`.

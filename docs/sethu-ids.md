@@ -25,6 +25,6 @@ Warm-up DIDs (Tech Club, Student Asha) are left untouched.
 
 | Issuer DID | Schema | Status |
 |---|---|---|
-| `avita-police` | `avita-clearance-v1` | Requested (201, 2026-12-04); awaiting organiser |
-| `avita-police` | `avita-clearance-v2` | Requested (201, 2026-12-04); awaiting organiser |
-| `avita-rogue-issuer` | `avita-clearance-v1` | Requested (201, 2026-12-04); awaiting organiser. Asked as a deliberately untrusted issuer for the attack demo |
+| `avita-police` | `avita-clearance-v1` | Requested (201, 2026-12-04). Not read since: probe P1 (`--disclosure`) reads it |
+| `avita-police` | `avita-clearance-v2` | **Approved** (probe P0, 2026-12-04 09:56 IST) |
+| `avita-rogue-issuer` | `avita-clearance-v1` | **Approved** (probe T10, 2026-12-04). Asked as a deliberately untrusted issuer. The organiser approved it, so Sethu issues and verifies its credentials (`valid=True`); only Avita's police allow-list rejects it. That is the demo point: the app validates issuers, the chain is a ledger |

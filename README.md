@@ -57,6 +57,21 @@ cp .env.example .env                                   # SETHU_MODE=mock: no key
 
 - Tests never read `.env`, and `tests/conftest.py` blocks every non-loopback connection and DNS lookup, so a test can never reach Sethu.
 - Start Claude Code **from this folder** so the hooks in `.claude/` (PII lint, secret scan, auto-pytest) load.
+## New laptop: clone and run
+
+Needs Git (Git Bash on Windows), Python 3.12 and Node.js 20 LTS.
+
+```bash
+git clone https://github.com/NSK-394/avita.git && cd avita
+scripts/setup.sh            # venv, Python + frontend packages, .env; asks once for the Sethu key (hidden)
+scripts/run.sh              # mock: no key, no network
+scripts/run.sh live demo    # live Sethu, fresh database avita-live-demo.db
+```
+
+- The key is **never in GitHub**: `setup.sh` saves it only in this laptop's `.env` (git-ignored). Get it from P1 privately; press Enter at the prompt to stay mock-only.
+- Only **one laptop runs live at a time** (shared write rate limit and lifetime quota). Never run `npm run test:e2e` while live is up.
+- Then open http://localhost:5173 and follow `docs/demo-run.md`.
+
 ## Run the whole app (backend + frontend)
 
 ```bash

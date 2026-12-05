@@ -2,8 +2,9 @@
 # Start the Avita backend (port 8000) and frontend (port 5173) together. Ctrl+C stops both.
 #
 #   scripts/run.sh               mock Sethu: no key, no network, a fresh state every start
-#   scripts/run.sh live NAME     live Sethu, database avita-live-NAME.db (P1 only).
-#                                Set the key first in the SAME shell, on its own line:
+#   scripts/run.sh live NAME     live Sethu, database avita-live-NAME.db (with P1's OK).
+#                                The key comes from .env (saved by scripts/setup.sh), or set it
+#                                in the SAME shell first, on its own line:
 #                                read -rsp "Sethu API key: " SETHU_API_KEY; echo; export SETHU_API_KEY
 #
 # Live mode spends real Sethu quota (credentials are lifetime, revoke is permanent).
@@ -24,8 +25,10 @@ case "$MODE" in
       echo "live mode needs a database name (letters, digits, - or _), e.g.: scripts/run.sh live rehearsal1"
       exit 2
     fi
-    if [ -z "${SETHU_API_KEY:-}" ]; then
-      echo "SETHU_API_KEY is not set in this shell. Paste the read -rsp line on its own first, then re-run."
+    # The key comes from this shell, or from this laptop's git-ignored .env (written by scripts/setup.sh;
+    # the backend reads .env itself). It is never printed.
+    if [ -z "${SETHU_API_KEY:-}" ] && ! { [ -f .env ] && grep -qE '^SETHU_API_KEY=[^[:space:]]+' .env; }; then
+      echo "No Sethu API key: run scripts/setup.sh and paste it (saved only in .env), or paste the read -rsp line first."
       exit 2
     fi
     export SETHU_MODE=live

@@ -1,0 +1,108 @@
+{
+  "banner": {
+    "simulated": "SIMULATED ENVIRONMENT — SYNTHETIC DATA ONLY",
+    "live": "CONNECTED VERIFICATION TERMINAL"
+  },
+  "brand": {
+    "wordmark": "AVITA",
+    "subtitle": "DIGITAL CHILD-SAFETY CLEARANCE",
+    "headline": "A safer tomorrow begins with verified trust.",
+    "lead": "A decentralised credential verification platform helping schools and authorities confirm current child-safety clearance.",
+    "pillars": {
+      "issuer": {
+        "num": "01",
+        "title": "Verified Issuer"
+      },
+      "holder": {
+        "num": "02",
+        "title": "Holder-Controlled Credentials"
+      },
+      "verifier": {
+        "num": "03",
+        "title": "Live Institutional Verification"
+      }
+    }
+  },
+  "preview": {
+    "sampleBadge": "SAMPLE",
+    "credType": "AVITA-Clearance",
+    "schemaLabel": "Schema",
+    "schemaVersion": "v2",
+    "statusCleared": "CLEARED",
+    "issuerLabel": "Issuer",
+    "issuerDid": "did:sethu:avita-police-sim",
+    "refLabel": "Ref",
+    "refValue": "AVT-C0001",
+    "police": {
+      "stage": "ISSUING AUTHORITY",
+      "summary": "Signs and updates clearance status on Sethu.",
+      "action": "Issuing signed v2 credential"
+    },
+    "wallet": {
+      "stage": "HOLDER WALLET",
+      "summary": "Choose which verified attributes to share.",
+      "action": "Holding · selective disclosure"
+    },
+    "school": {
+      "stage": "SCHOOL VERIFIER",
+      "summary": "Checks issuer signature and live revocation status.",
+      "action": "Verifying · status checked live"
+    }
+  },
+  "lattice": {
+    "ariaLabel": "Sethu trust triangle connecting issuer, holder, and verifier",
+    "issuer": "Issuer",
+    "holder": "Holder",
+    "verifier": "Verifier"
+  },
+  "form": {
+    "eyebrow": "WELCOME TO AVITA",
+    "heading": "Rehearsal role terminal",
+    "rolePickerLead": "Select an institutional role to open the verification console.",
+    "roleGroupLabel": "Select access role",
+    "rehearsalNotice": "REHEARSAL SHORTCUT — no authentication is performed.",
+    "rehearsalHint": "Role selection routes directly to the terminal for demo rehearsal.",
+    "continueAs": "Continue as {role}",
+    "verifyingMoment": "OPENING TERMINAL…"
+  },
+  "roles": {
+    "police": {
+      "title": "POLICE ISSUER",
+      "subtitle": "Credential issuing authority."
+    },
+    "wallet": {
+      "title": "WORKER WALLET",
+      "subtitle": "Personal credential access."
+    },
+    "school": {
+      "title": "SCHOOL VERIFIER",
+      "subtitle": "Institutional verification access."
+    },
+    "shortcutHint": "Key {key}"
+  },
+  "trust": {
+    "credential": "Credential-based access",
+    "sethu": "Sethu network",
+    "privacy": "Privacy-first verification"
+  },
+  "session": {
+    "istLabel": "IST",
+    "demoRefLabel": "Demo ref"
+  },
+  "footer": {
+    "system": "AVITA | Digital Child-Safety Clearance Verification System · Prototype v1.0",
+    "links": "Privacy | Security | Help",
+    "powered": "Sethu DID & Verifiable Credentials",
+    "status": {
+      "checking": "Checking backend…",
+      "simulated": "SIMULATED — not connected",
+      "reachable": "CONNECTED",
+      "unreachable": "DISCONNECTED"
+    }
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "hi": "हिन्दी"
+  }
+}

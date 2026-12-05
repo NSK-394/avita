@@ -1,148 +1,212 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { AlertCircle, Building2, LogIn, Shield, User } from 'lucide-react';
-import { useAppState } from '../appState';
 import {
-  DEMO_ACCOUNTS,
-  DEMO_PASSWORD,
-  findAccountByUsername,
-  homePath,
-  type DemoAccount,
-} from '../session';
-import '../console/console.css';
+  AvitaLogo,
+  BrandPanel,
+  LoginForm,
+  SecurityFooter,
+  SessionContextStrip,
+  SimulatedEnvironmentBanner,
+  TrustLattice,
+} from './components';
+import { api, type SethuMode } from '../api';
+import { LOGIN_BG_LQIP } from './lqip';
+import { ROLE_MAP, type Role } from './roles';
+import {
+  LOCALES,
+  getSyncDefaultLocale,
+  loadLocale,
+  tKey,
+  type LocaleCode,
+  type TranslationDict,
+} from '../i18n';
+import { useAppState } from '../appState';
+import { DEMO_ACCOUNTS, homePath } from '../session';
+import './login.css';
 
-const ACCOUNT_ICON = { police: Shield, worker: User, school: Building2 } as const;
+const VERIFY_MOMENT_MS = 600;
 
 export default function LoginPage() {
-  const { session, signIn } = useAppState();
   const navigate = useNavigate();
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const { session, signIn } = useAppState();
 
-  if (session) return <Navigate to={homePath(session)} replace />;
+  const [role, setRole] = useState<Role>('school');
+  const [locale, setLocale] = useState<LocaleCode>('en');
+  const [dict, setDict] = useState<TranslationDict>(() => getSyncDefaultLocale());
+  const [sethuMode, setSethuMode] = useState<SethuMode | null>(null);
 
-  const selected = findAccountByUsername(username);
+  const [verifyingMoment, setVerifyingMoment] = useState(false);
+  const [bgLoaded, setBgLoaded] = useState(false);
+  const bgImgRef = useRef<HTMLImageElement>(null);
 
-  const pick = (account: DemoAccount) => {
-    setUsername(account.username);
-    setPassword(DEMO_PASSWORD);
-    setError('');
-  };
+  if (session) {
+    return <Navigate to={homePath(session)} replace />;
+  }
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const account = findAccountByUsername(username);
-    if (!account) {
-      setError('No such demo account. Pick one from the list below.');
-      return;
+  useEffect(() => {
+    document.documentElement.lang = LOCALES[locale].bcp47;
+  }, [locale]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getHealth()
+      .then((res) => {
+        if (active) setSethuMode(res.sethu_mode);
+      })
+      .catch(() => {
+        if (active) setSethuMode(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLocaleChange = useCallback((nextLocale: LocaleCode) => {
+    setLocale(nextLocale);
+    loadLocale(nextLocale).then((loaded) => {
+      setDict(loaded);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (bgImgRef.current?.complete && bgImgRef.current.naturalWidth > 0) {
+      setBgLoaded(true);
     }
-    signIn(account);
-    navigate(homePath(account), { replace: true });
-  };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === '1') setRole('police');
+      else if (e.key === '2') setRole('wallet');
+      else if (e.key === '3') setRole('school');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleContinue = useCallback(
+    (selectedRole: Role) => {
+      const sessionRole = selectedRole === 'wallet' ? 'worker' : selectedRole;
+      const account = DEMO_ACCOUNTS.find((candidate) => candidate.role === sessionRole);
+      if (!account) return;
+      signIn(account);
+
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (reducedMotion) {
+        navigate(homePath(account));
+        return;
+      }
+
+      setVerifyingMoment(true);
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener('keydown', finish);
+        window.clearTimeout(timerId);
+        navigate(homePath(account));
+      };
+      window.addEventListener('keydown', finish, { once: true });
+      const timerId = window.setTimeout(finish, VERIFY_MOMENT_MS);
+    },
+    [navigate, signIn]
+  );
 
   return (
-    <div className="console">
-      <div className="k-notice-strip">SIMULATED police unit, synthetic data</div>
+    <div className="av" lang={LOCALES[locale].bcp47}>
+      <SimulatedEnvironmentBanner
+        locale={locale}
+        onLocaleChange={handleLocaleChange}
+        dict={dict}
+        sethuMode={sethuMode}
+      />
 
-      <main className="k-login-main">
-        <div className="k-login-card">
-          <div className="k-login-brand">
-            <span className="k-wordmark">AVITA</span>
-            <span className="k-login-tag">Digital child-safety clearance</span>
-          </div>
+      <main className="av-stage">
+        <div className="av-stage-media">
+          {!bgLoaded && (
+            <img
+              src={LOGIN_BG_LQIP}
+              alt=""
+              aria-hidden="true"
+              className="av-stage-lqip"
+            />
+          )}
+          <picture>
+            <source
+              type="image/avif"
+              srcSet="/images/avita-login-828.avif 828w, /images/avita-login-1600.avif 1600w"
+              sizes="100vw"
+            />
+            <source
+              type="image/webp"
+              srcSet="/images/avita-login-828.webp 828w, /images/avita-login-1600.webp 1600w"
+              sizes="100vw"
+            />
+            <img
+              ref={bgImgRef}
+              src="/images/avita-login-1600.png"
+              srcSet="/images/avita-login-828.png 828w, /images/avita-login-1600.png 1600w"
+              sizes="100vw"
+              alt=""
+              aria-hidden="true"
+              fetchPriority="high"
+              decoding="async"
+              onLoad={() => setBgLoaded(true)}
+              className="av-stage-img"
+            />
+          </picture>
+        </div>
 
-          <div className="k-login-body">
-            <h1 id="k-login-title">Log in</h1>
-            <p className="k-login-lead">
-              Demo only: there is no real authentication. Pick a demo account below, then log in.
-            </p>
+        <div className="av-stage-scrims" aria-hidden="true" />
+        <div className="av-stage-ambient" aria-hidden="true" />
 
-            <form onSubmit={submit} aria-labelledby="k-login-title" noValidate>
-              <div className="k-field">
-                <label htmlFor="k-login-username">Username</label>
-                <input
-                  id="k-login-username"
-                  className="k-select font-mono"
-                  value={username}
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="Choose a demo account"
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    setError('');
-                  }}
-                  data-login-username
-                />
-              </div>
-              <div className="k-field">
-                <label htmlFor="k-login-password">Password</label>
-                <input
-                  id="k-login-password"
-                  type="password"
-                  className="k-select"
-                  value={password}
-                  autoComplete="off"
-                  placeholder="Filled in for you"
-                  onChange={(e) => setPassword(e.target.value)}
-                  data-login-password
-                />
-              </div>
+        <TrustLattice
+          activeNode={ROLE_MAP[role].latticeNode}
+          ariaLabel={tKey(dict, 'lattice.ariaLabel')}
+          labels={{
+            issuer: tKey(dict, 'lattice.issuer'),
+            holder: tKey(dict, 'lattice.holder'),
+            verifier: tKey(dict, 'lattice.verifier'),
+          }}
+        />
 
-              {error && (
-                <div className="k-status-bar k-bar-alert" role="alert" data-login-error>
-                  <AlertCircle size={16} aria-hidden="true" />
-                  <span>{error}</span>
-                </div>
-              )}
+        <div className="av-main">
+          <BrandPanel
+            selectedRole={role}
+            verifying={verifyingMoment}
+            dict={dict}
+          />
 
-              <button
-                type="submit"
-                className="k-btn-yellow k-btn-full"
-                disabled={!selected || !password}
-                data-login-submit
-              >
-                <LogIn size={16} aria-hidden="true" />
-                <span>Log in</span>
-              </button>
-            </form>
+          <section className="av-workspace" aria-label={tKey(dict, 'form.heading')}>
+            <div className="av-mobile-head">
+              <AvitaLogo size={24} verifyAnim={verifyingMoment} />
+              <span className="av-mobile-word">{tKey(dict, 'brand.wordmark')}</span>
+            </div>
 
-            <section className="k-account-section" aria-label="Demo accounts">
-              <h2 className="k-section-title">Demo accounts</h2>
-              <p className="k-login-lead">
-                Click one to fill the form. The password for every account is{' '}
-                <code className="font-mono">{DEMO_PASSWORD}</code>.
-              </p>
-              <ul className="k-account-list">
-                {DEMO_ACCOUNTS.map((a) => {
-                  const Icon = ACCOUNT_ICON[a.role];
-                  const isSelected = selected?.id === a.id;
-                  return (
-                    <li key={a.id}>
-                      <button
-                        type="button"
-                        className={isSelected ? 'k-account is-selected' : 'k-account'}
-                        aria-pressed={isSelected}
-                        onClick={() => pick(a)}
-                        data-demo-account={a.id}
-                      >
-                        <Icon size={18} aria-hidden="true" />
-                        <span className="k-account-copy">
-                          <strong>{a.title}</strong>
-                          <small>{a.subtitle}</small>
-                        </span>
-                        <span className="k-account-cred font-mono">
-                          {a.username} / {DEMO_PASSWORD}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          </div>
+            <LoginForm
+              role={role}
+              onRoleChange={setRole}
+              onContinue={handleContinue}
+              verifyingMoment={verifyingMoment}
+              dict={dict}
+            />
+
+            <SessionContextStrip dict={dict} />
+          </section>
         </div>
       </main>
+
+      <SecurityFooter dict={dict} sethuMode={sethuMode} />
     </div>
   );
 }
